@@ -1,10 +1,13 @@
 # Wolf Basic
 
+[![CI](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml/badge.svg)](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/intelligentwolf/wolfbasic)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
 [![Sponsor IntelligentWolf](https://img.shields.io/badge/Sponsor-IntelligentWolf-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/intelligentwolf)
 
 **Wolf Basic** is a Visual Basic 6–compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
 
-Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and `.cls` class modules with full event-driven programming, data binding, networking, and desktop UI controls — compiled and executed natively on Linux and desktop platforms via Rust.
+Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and `.cls` class modules with full event-driven programming, data binding, networking, and desktop UI controls — compiled and executed natively on Windows, macOS (Apple Silicon & Intel), and Linux via Rust.
 
 ---
 
@@ -43,20 +46,52 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 
 ---
 
-## Quick Start
+## Download & Install (Windows, macOS & Linux)
+
+Prebuilt release archives (`wb-ide`, `wb` CLI, `wb-stub`, launchers, examples, and [`SHA256SUMS.txt`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt)) are published on **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases/latest)**:
+
+| Platform | Architecture | Download | Launch |
+| :--- | :--- | :--- | :--- |
+| **Windows** | `x86_64` | [`wolfbasic-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-windows-x86_64.zip) | `wolfbasic.cmd` or `wb-ide.exe` |
+| **macOS** | Apple Silicon (`arm64`) | [`wolfbasic-macos-aarch64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-macos-aarch64.tar.gz) | `./wolfbasic` or `./wb-ide` |
+| **macOS** | Intel (`x86_64`) | [`wolfbasic-macos-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-macos-x86_64.tar.gz) | `./wolfbasic` or `./wb-ide` |
+| **Linux** | `x86_64` | [`wolfbasic-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-linux-x86_64.tar.gz) | `./wolfbasic` or `./wb-ide` |
+
+### Platform Quick Launch
+
+- **Windows** — Extract `wolfbasic-windows-x86_64.zip` and run:
+  ```bat
+  wolfbasic.cmd
+  wolfbasic.cmd check examples\data_binding_demo\DataDemo.vbp
+  wolfbasic.cmd build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe
+  ```
+- **macOS** — Extract the archive for your Mac (`aarch64` for Apple Silicon or `x86_64` for Intel); since release binaries use ad-hoc signing rather than Apple notarization, clear the download quarantine attribute before first launch:
+  ```bash
+  tar -xzf wolfbasic-macos-aarch64.tar.gz   # or wolfbasic-macos-x86_64.tar.gz
+  xattr -dr com.apple.quarantine wolfbasic-macos-aarch64
+  cd wolfbasic-macos-aarch64
+  ./wolfbasic
+  ```
+- **Linux** — Extract `wolfbasic-linux-x86_64.tar.gz` and run:
+  ```bash
+  tar -xzf wolfbasic-linux-x86_64.tar.gz
+  cd wolfbasic-linux-x86_64
+  ./wolfbasic
+  ```
+
+---
+
+## Build from Source
 
 ### Prerequisites
 
-- [Rust toolchain](https://rustup.rs/) (`cargo` and `rustc` supporting Rust edition `2024`)
-- Standard Linux desktop/graphics development libraries required by `eframe` / `egui`
-
-### Prebuilt Downloads (Windows, macOS & Linux)
-
-Download ready-to-run archives from the **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases)** page:
-
-- **Windows (`x86_64`)** — Extract `wolfbasic-windows-x86_64.zip` and run `wolfbasic.cmd` (or `wb-ide.exe`)
-- **macOS (`Apple Silicon` / `Intel`)** — Extract `wolfbasic-macos-aarch64.tar.gz` or `wolfbasic-macos-x86_64.tar.gz` and run `./wolfbasic` (or `./wb-ide`)
-- **Linux (`x86_64`)** — Extract `wolfbasic-linux-x86_64.tar.gz` and run `./wolfbasic`
+- [Rust toolchain](https://rustup.rs/) **1.95+** (Rust edition `2024`)
+- **Windows & macOS:** Zero external OpenSSL or SQLite system libraries required (`rusqlite` bundles SQLite and `mysql`/`ureq` use pure-Rust `rustls`)
+- **Linux (Ubuntu / Debian):** Install desktop/graphics headers before building:
+  ```bash
+  sudo apt-get update
+  sudo apt-get install -y libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev pkg-config
+  ```
 
 ### Run with `wolfbasic`
 
