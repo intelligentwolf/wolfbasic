@@ -254,6 +254,38 @@ impl RuntimeControl {
         props.insert("fontname".to_string(), Variant::String("Sans".to_string()));
         props.insert("fontbold".to_string(), Variant::Bool(false));
         props.insert("fontitalic".to_string(), Variant::Bool(false));
+        props.insert("fontunderline".to_string(), Variant::Bool(false));
+        props.insert("fontstrikethru".to_string(), Variant::Bool(false));
+        props.insert("tooltiptext".to_string(), Variant::String(String::new()));
+        props.insert("helpcontextid".to_string(), Variant::Long(0));
+        props.insert("usemnemonic".to_string(), Variant::Bool(true));
+        props.insert("tabindex".to_string(), Variant::Long(0));
+        props.insert("tabstop".to_string(), Variant::Bool(true));
+        props.insert("locked".to_string(), Variant::Bool(false));
+        props.insert("maxlength".to_string(), Variant::Long(0));
+        props.insert("scrollbars".to_string(), Variant::Long(0));
+        props.insert("hideselection".to_string(), Variant::Bool(true));
+        props.insert("appearance".to_string(), Variant::Long(1));
+        props.insert("autosize".to_string(), Variant::Bool(false));
+        props.insert("wordwrap".to_string(), Variant::Bool(false));
+        props.insert("sorted".to_string(), Variant::Bool(false));
+        props.insert("multiselect".to_string(), Variant::Long(0));
+        props.insert("columns".to_string(), Variant::Long(0));
+        props.insert("integralheight".to_string(), Variant::Bool(true));
+        props.insert("default".to_string(), Variant::Bool(false));
+        props.insert("cancel".to_string(), Variant::Bool(false));
+        props.insert("style".to_string(), Variant::Long(0));
+        props.insert("smallchange".to_string(), Variant::Long(1));
+        props.insert("largechange".to_string(), Variant::Long(1));
+        props.insert("mousepointer".to_string(), Variant::Long(0));
+        props.insert("align".to_string(), Variant::Long(0));
+        props.insert("bordercolor".to_string(), Variant::Long(-2147483640));
+        props.insert("borderwidth".to_string(), Variant::Long(1));
+        props.insert("fillcolor".to_string(), Variant::Long(0));
+        props.insert("fillstyle".to_string(), Variant::Long(1));
+        props.insert("autoredraw".to_string(), Variant::Bool(false));
+        props.insert("drawwidth".to_string(), Variant::Long(1));
+        props.insert("scalemode".to_string(), Variant::Long(1));
         props.insert("checked".to_string(), Variant::Bool(false));
         props.insert("x1".to_string(), Variant::Long(0));
         props.insert("y1".to_string(), Variant::Long(0));
@@ -279,16 +311,34 @@ impl RuntimeControl {
                 props.insert("allowaddnew".to_string(), Variant::Bool(false));
                 props.insert("allowdelete".to_string(), Variant::Bool(false));
                 props.insert("allowupdate".to_string(), Variant::Bool(true));
+                props.insert("allowuserresizing".to_string(), Variant::Long(0));
+                props.insert("selectionmode".to_string(), Variant::Long(0));
+                props.insert("backcolorfixed".to_string(), Variant::Long(-2147483633));
+                props.insert("columnheaders".to_string(), Variant::Bool(true));
+                props.insert("recordselectors".to_string(), Variant::Bool(true));
             }
             "mscomctllib.listview" | "listview" => {
                 props.insert("view".to_string(), Variant::Long(3));
                 props.insert("gridlines".to_string(), Variant::Bool(true));
                 props.insert("fullrowselect".to_string(), Variant::Bool(true));
+                props.insert("checkboxes".to_string(), Variant::Bool(false));
+                props.insert("labeledit".to_string(), Variant::Long(0));
+                props.insert("hidecolumnheaders".to_string(), Variant::Bool(false));
+                props.insert("sorted".to_string(), Variant::Bool(false));
                 list_view.columns.push(LvColumn {
                     key: "col1".to_string(),
                     text: "Column 1".to_string(),
                     width: 120.0,
                 });
+            }
+            "mscomctllib.treeview" | "treeview" => {
+                props.insert("linestyle".to_string(), Variant::Long(1));
+                props.insert("indentation".to_string(), Variant::Long(28));
+                props.insert("pathseparator".to_string(), Variant::String("\\".to_string()));
+                props.insert("checkboxes".to_string(), Variant::Bool(false));
+                props.insert("labeledit".to_string(), Variant::Long(0));
+                props.insert("hideselection".to_string(), Variant::Bool(true));
+                props.insert("sorted".to_string(), Variant::Bool(false));
             }
             "mscomctllib.progressbar" | "progressbar" => {
                 props.insert("min".to_string(), Variant::Long(0));
@@ -302,9 +352,15 @@ impl RuntimeControl {
                 props.insert("max".to_string(), Variant::Long(10));
                 props.insert("value".to_string(), Variant::Long(0));
                 props.insert("tickfrequency".to_string(), Variant::Long(1));
+                props.insert("tickstyle".to_string(), Variant::Long(0));
                 props.insert("orientation".to_string(), Variant::Long(0));
             }
             "mscomctllib.tabstrip" | "tabstrip" => {
+                props.insert("multirow".to_string(), Variant::Bool(false));
+                props.insert("placement".to_string(), Variant::Long(0));
+                props.insert("style".to_string(), Variant::Long(0));
+                props.insert("tabfixedwidth".to_string(), Variant::Long(0));
+                props.insert("tabfixedheight".to_string(), Variant::Long(0));
                 tabs.push(TabItem {
                     key: "tab1".to_string(),
                     caption: "Tab 1".to_string(),
@@ -328,6 +384,11 @@ impl RuntimeControl {
                 props.insert("accesstype".to_string(), Variant::Long(0));
                 props.insert("requesttimeout".to_string(), Variant::Long(30));
                 props.insert("url".to_string(), Variant::String(String::new()));
+                props.insert("remotehost".to_string(), Variant::String(String::new()));
+                props.insert("remoteport".to_string(), Variant::Long(80));
+                props.insert("username".to_string(), Variant::String(String::new()));
+                props.insert("password".to_string(), Variant::String(String::new()));
+                props.insert("proxy".to_string(), Variant::String(String::new()));
             }
             "mswinsocklib.winsock" | "winsock" => {
                 props.insert("protocol".to_string(), Variant::Long(0));
@@ -339,6 +400,11 @@ impl RuntimeControl {
                 props.insert("filter".to_string(), Variant::String("All Files (*.*)|*.*".to_string()));
                 props.insert("dialogtitle".to_string(), Variant::String(String::new()));
                 props.insert("filename".to_string(), Variant::String(String::new()));
+                props.insert("defaultext".to_string(), Variant::String(String::new()));
+                props.insert("initdir".to_string(), Variant::String(String::new()));
+                props.insert("filterindex".to_string(), Variant::Long(1));
+                props.insert("flags".to_string(), Variant::Long(0));
+                props.insert("maxfilesize".to_string(), Variant::Long(256));
                 props.insert("cancelerror".to_string(), Variant::Bool(false));
             }
             "vb.data" | "data" | "msadodclib.adodc" | "adodc" => {
@@ -366,28 +432,7 @@ impl RuntimeControl {
             }
             if let PropValue::SubProps(sub) = v {
                 if low == "font" {
-                    for (fk, fv) in sub {
-                        let fk_low = fk.to_ascii_lowercase();
-                        match fk_low.as_str() {
-                            "name" => {
-                                props.insert("fontname".to_string(), prop_to_variant(fv));
-                            }
-                            "size" => {
-                                props.insert("fontsize".to_string(), prop_to_variant(fv));
-                            }
-                            "weight" => {
-                                let w = fv.as_i64().unwrap_or(400);
-                                props.insert("fontbold".to_string(), Variant::Bool(w >= 700));
-                            }
-                            "italic" => {
-                                props.insert(
-                                    "fontitalic".to_string(),
-                                    Variant::Bool(fv.as_bool().unwrap_or(false)),
-                                );
-                            }
-                            _ => {}
-                        }
-                    }
+                    apply_font_subprops(&mut props, sub);
                 }
             } else {
                 props.insert(low, prop_to_variant(v));
@@ -476,15 +521,25 @@ impl RuntimeControl {
             "left" | "top" | "width" | "height" | "interval" | "min" | "max" | "listindex"
             | "alignment" | "borderstyle" | "shape" | "backstyle" | "x1" | "y1" | "x2" | "y2"
             | "bofaction" | "eofaction" | "protocol" | "remoteport" | "localport"
-            | "requesttimeout" | "style" => {
+            | "requesttimeout" | "style" | "tabindex" | "maxlength" | "scrollbars"
+            | "appearance" | "multiselect" | "columns" | "smallchange" | "largechange"
+            | "mousepointer" | "align" | "borderwidth" | "fillstyle" | "drawwidth"
+            | "scalemode" | "helpcontextid" | "allowuserresizing" | "selectionmode"
+            | "labeledit" | "linestyle" | "indentation" | "placement" | "tabfixedwidth"
+            | "tabfixedheight" | "scrolling" | "tickstyle" | "tickfrequency" | "accesstype"
+            | "filterindex" | "flags" | "maxfilesize" | "view" | "orientation" => {
                 self.props.insert(key, Variant::Long(val.to_long()?));
             }
-            "backcolor" | "forecolor" => {
+            "backcolor" | "forecolor" | "bordercolor" | "fillcolor" | "backcolorfixed" => {
                 self.props.insert(key, Variant::Long(val.to_long()?));
             }
             "enabled" | "visible" | "multiline" | "checked" | "fontbold" | "fontitalic"
-            | "causesvalidation" | "gridlines" | "fullrowselect" | "cancelerror"
-            | "allowaddnew" | "allowdelete" | "allowupdate" | "readonly" => {
+            | "fontunderline" | "fontstrikethru" | "causesvalidation" | "gridlines"
+            | "fullrowselect" | "cancelerror" | "allowaddnew" | "allowdelete" | "allowupdate"
+            | "readonly" | "tabstop" | "locked" | "hideselection" | "autosize" | "wordwrap"
+            | "sorted" | "integralheight" | "default" | "cancel" | "usemnemonic" | "autoredraw"
+            | "columnheaders" | "recordselectors" | "checkboxes" | "hidecolumnheaders"
+            | "multirow" => {
                 let b = val.to_bool()?;
                 self.props.insert(key.clone(), Variant::Bool(b));
                 if key == "allowaddnew" {
@@ -534,9 +589,9 @@ impl RuntimeControl {
             }
             "caption" | "text" | "tag" | "passwordchar" | "fontname" | "simpletext"
             | "url" | "remotehost" | "username" | "password" | "proxy" | "filter"
-            | "dialogtitle" | "filename" | "initdir" | "datasource" | "datafield"
-            | "connect" | "connectionstring" | "databasename" | "recordsource"
-            | "headers" | "method" => {
+            | "dialogtitle" | "filename" | "defaultext" | "initdir" | "datasource"
+            | "datafield" | "connect" | "connectionstring" | "databasename" | "recordsource"
+            | "headers" | "method" | "tooltiptext" | "pathseparator" => {
                 let s = val.to_vb_string();
                 if key == "text"
                     && (self.control_type.eq_ignore_ascii_case("MSFlexGridLib.MSFlexGrid")
@@ -618,11 +673,64 @@ fn resolve_prop_key<'a>(default_key: &'a str, member: &'a str) -> &'a str {
             "fontname" => "fontname",
             "fontbold" => "fontbold",
             "fontitalic" => "fontitalic",
+            "fontunderline" => "fontunderline",
+            "fontstrikethru" => "fontstrikethru",
+            "tooltiptext" => "tooltiptext",
+            "helpcontextid" => "helpcontextid",
+            "usemnemonic" => "usemnemonic",
+            "tabindex" => "tabindex",
+            "tabstop" => "tabstop",
+            "locked" => "locked",
+            "maxlength" => "maxlength",
+            "scrollbars" => "scrollbars",
+            "bordercolor" => "bordercolor",
+            "borderwidth" => "borderwidth",
+            "fillcolor" => "fillcolor",
+            "fillstyle" => "fillstyle",
             "x1" => "x1",
             "y1" => "y1",
             "x2" => "x2",
             "y2" => "y2",
             _ => member,
+        }
+    }
+}
+
+pub fn apply_font_subprops(
+    props: &mut HashMap<String, Variant>,
+    sub: &std::collections::BTreeMap<String, PropValue>,
+) {
+    for (fk, fv) in sub {
+        match fk.to_ascii_lowercase().as_str() {
+            "name" => {
+                props.insert("fontname".to_string(), prop_to_variant(fv));
+            }
+            "size" => {
+                props.insert("fontsize".to_string(), prop_to_variant(fv));
+            }
+            "weight" => {
+                let w = fv.as_i64().unwrap_or(400);
+                props.insert("fontbold".to_string(), Variant::Bool(w >= 700));
+            }
+            "italic" => {
+                props.insert(
+                    "fontitalic".to_string(),
+                    Variant::Bool(fv.as_bool().unwrap_or(false)),
+                );
+            }
+            "underline" => {
+                props.insert(
+                    "fontunderline".to_string(),
+                    Variant::Bool(fv.as_bool().unwrap_or(false)),
+                );
+            }
+            "strikethrough" => {
+                props.insert(
+                    "fontstrikethru".to_string(),
+                    Variant::Bool(fv.as_bool().unwrap_or(false)),
+                );
+            }
+            _ => {}
         }
     }
 }
@@ -668,10 +776,38 @@ impl RuntimeForm {
         props.insert("enabled".to_string(), Variant::Bool(true));
         props.insert("visible".to_string(), Variant::Bool(true));
         props.insert("keypreview".to_string(), Variant::Bool(false));
+        props.insert("fontname".to_string(), Variant::String("Sans".to_string()));
+        props.insert("fontsize".to_string(), Variant::Double(9.0));
+        props.insert("fontbold".to_string(), Variant::Bool(false));
+        props.insert("fontitalic".to_string(), Variant::Bool(false));
+        props.insert("fontunderline".to_string(), Variant::Bool(false));
+        props.insert("fontstrikethru".to_string(), Variant::Bool(false));
+        props.insert("borderstyle".to_string(), Variant::Long(2));
+        props.insert("controlbox".to_string(), Variant::Bool(true));
+        props.insert("minbutton".to_string(), Variant::Bool(true));
+        props.insert("maxbutton".to_string(), Variant::Bool(true));
+        props.insert("showintaskbar".to_string(), Variant::Bool(true));
+        props.insert("moveable".to_string(), Variant::Bool(true));
+        props.insert("clipcontrols".to_string(), Variant::Bool(true));
+        props.insert("startupposition".to_string(), Variant::Long(3));
+        props.insert("windowstate".to_string(), Variant::Long(0));
+        props.insert("autoredraw".to_string(), Variant::Bool(false));
+        props.insert("drawwidth".to_string(), Variant::Long(1));
+        props.insert("scalemode".to_string(), Variant::Long(1));
+        props.insert("appearance".to_string(), Variant::Long(1));
+        props.insert("mousepointer".to_string(), Variant::Long(0));
+        props.insert("helpcontextid".to_string(), Variant::Long(0));
+        props.insert("icon".to_string(), Variant::String(String::new()));
+        props.insert("tag".to_string(), Variant::String(String::new()));
 
         for (k, v) in &def.properties {
-            if !matches!(v, PropValue::SubProps(_)) {
-                props.insert(k.to_ascii_lowercase(), prop_to_variant(v));
+            let low = k.to_ascii_lowercase();
+            if let PropValue::SubProps(sub) = v {
+                if low == "font" {
+                    apply_font_subprops(&mut props, sub);
+                }
+            } else {
+                props.insert(low, prop_to_variant(v));
             }
         }
         if !props.contains_key("width") {
@@ -751,11 +887,13 @@ impl RuntimeForm {
         let low = member.to_ascii_lowercase();
         match low.as_str() {
             "visible" => self.visible = val.to_bool()?,
-            "caption" | "tag" => {
+            "caption" | "tag" | "fontname" | "icon" => {
                 self.props.insert(low, Variant::String(val.to_vb_string()));
             }
             "width" | "height" | "clientwidth" | "clientheight" | "left" | "top" | "backcolor"
-            | "forecolor" | "scalewidth" | "scaleheight" => {
+            | "forecolor" | "scalewidth" | "scaleheight" | "borderstyle" | "startupposition"
+            | "windowstate" | "drawwidth" | "scalemode" | "appearance" | "mousepointer"
+            | "helpcontextid" => {
                 let n = val.to_long()?;
                 self.props.insert(low.clone(), Variant::Long(n));
                 if low == "width" {
@@ -764,7 +902,12 @@ impl RuntimeForm {
                     self.props.insert("clientheight".to_string(), Variant::Long(n));
                 }
             }
-            "enabled" | "keypreview" => {
+            "fontsize" => {
+                self.props.insert(low, Variant::Double(val.to_double()?));
+            }
+            "enabled" | "keypreview" | "fontbold" | "fontitalic" | "fontunderline"
+            | "fontstrikethru" | "controlbox" | "minbutton" | "maxbutton"
+            | "showintaskbar" | "moveable" | "clipcontrols" | "autoredraw" => {
                 self.props.insert(low, Variant::Bool(val.to_bool()?));
             }
             _ => {

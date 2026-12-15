@@ -1,11 +1,12 @@
-use crate::code_editor::CodeEditorState;
+use crate::code_editor::{CodeEditorState, EditorCommand};
 use crate::designer::{DesignerAction, DesignerSelection, FormDesignerState};
 use crate::help::{COPYRIGHT_HOLDER, HelpWindowState};
 use crate::immediate::{BottomDockState, BottomTab, IdeDiagnostic};
 use crate::project::{ActiveItem, IdeProject, find_withevents_vars};
 use crate::properties::PropertiesPanelState;
+use crate::recent::RecentProjects;
 use egui::{Color32, CornerRadius, Key, Stroke, Vec2};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use wb_compiler::compile_project;
 use wb_runtime::bundle_io::pack_executable;
 use wb_ui::{RuntimeSession, ThemeMode, ToolKind, WolfTheme, apply_theme, paint_tool_icon};
@@ -38,6 +39,7 @@ pub struct WolfBasicIdeApp {
     persistent_error: Option<String>,
     pending_delete: Option<PendingDelete>,
     help: HelpWindowState,
+    recent: RecentProjects,
     show_project_props: bool,
     show_exit_prompt: bool,
     allow_close: bool,
@@ -47,9 +49,11 @@ impl WolfBasicIdeApp {
     pub fn new(initial_vbp: Option<PathBuf>) -> Self {
         let mut status_message = "Ready — Wolf Basic Studio".to_string();
         let mut persistent_error = None;
+        let mut recent = RecentProjects::load();
         let project = if let Some(path) = initial_vbp {
             match IdeProject::open_vbp(&path) {
                 Ok(p) => {
+                    recent.record(&path);
                     status_message = format!("Opened {}", path.display());
                     p
                 }
@@ -77,6 +81,7 @@ impl WolfBasicIdeApp {
             persistent_error,
             pending_delete: None,
             help: HelpWindowState::default(),
+            recent,
             show_project_props: false,
             show_exit_prompt: false,
             allow_close: false,
@@ -137,23 +142,61 @@ impl WolfBasicIdeApp {
         }
     }
 
+    fn open_vbp_path(&mut self, path: &Path) {
+        match IdeProject::open_vbp(path) {
+            Ok(p) => {
+                self.project = p;
+                self.running = None;
+                self.designer.selection = DesignerSelection::Form;
+                self.persistent_error = None;
+                self.recent.record(path);
+                self.status_message = format!("Opened {}", path.display());
+            }
+            Err(e) => {
+                if !path.exists() {
+                    self.recent.remove(path);
+                }
+                self.persistent_error = Some(e);
+            }
+        }
+    }
+
+    fn show_recent_menu_items(&mut self, ui: &mut egui::Ui) {
+        let entries = self.recent.entries.clone();
+        if entries.is_empty() {
+            ui.add_enabled(false, egui::Button::new("No recent projects"));
+            return;
+        }
+        for path in entries {
+            let label = RecentProjects::display_label(&path);
+            let exists = path.exists();
+            let text = if exists {
+                label
+            } else {
+                format!("{label} (missing)")
+            };
+            if ui
+                .button(text)
+                .on_hover_text(path.display().to_string())
+                .clicked()
+            {
+                self.open_vbp_path(&path);
+                ui.close();
+            }
+        }
+        ui.separator();
+        if ui.button("Clear Recent Projects").clicked() {
+            self.recent.clear();
+            ui.close();
+        }
+    }
+
     fn open_project_dialog(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("VB6 / Wolf Basic Project", &["vbp"])
             .pick_file()
         {
-            match IdeProject::open_vbp(&path) {
-                Ok(p) => {
-                    self.project = p;
-                    self.running = None;
-                    self.designer.selection = DesignerSelection::Form;
-                    self.persistent_error = None;
-                    self.status_message = format!("Opened {}", path.display());
-                }
-                Err(e) => {
-                    self.persistent_error = Some(e);
-                }
-            }
+            self.open_vbp_path(&path);
         }
     }
 
@@ -166,6 +209,9 @@ impl WolfBasicIdeApp {
         if let Some(d) = dir {
             match self.project.save_to_dir(&d) {
                 Ok(()) => {
+                    if let Some(ref vbp) = self.project.vbp_path {
+                        self.recent.record(vbp);
+                    }
                     self.persistent_error = None;
                     self.status_message = format!("Saved project to {}", d.display());
                     return true;
@@ -181,6 +227,9 @@ impl WolfBasicIdeApp {
             self.project.vbp_path = None;
             match self.project.save_to_dir(&d) {
                 Ok(()) => {
+                    if let Some(ref vbp) = self.project.vbp_path {
+                        self.recent.record(vbp);
+                    }
                     self.persistent_error = None;
                     self.status_message = format!("Saved project to {}", d.display());
                     return true;
@@ -301,6 +350,9 @@ impl eframe::App for WolfBasicIdeApp {
                         self.open_project_dialog();
                         ui.close();
                     }
+                    ui.menu_button("Recent Projects", |ui| {
+                        self.show_recent_menu_items(ui);
+                    });
                     if ui.button("Save Project (Ctrl+S)").clicked() {
                         self.save_project_dialog();
                         ui.close();
@@ -321,6 +373,47 @@ impl eframe::App for WolfBasicIdeApp {
                     }
                 });
                 ui.menu_button("Edit", |ui| {
+                    let in_code = match self.project.active {
+                        Some(ActiveItem::Form(_)) => self.center_mode == CenterMode::Code,
+                        Some(ActiveItem::Module(_)) | Some(ActiveItem::Class(_)) => true,
+                        None => false,
+                    };
+                    if ui
+                        .add_enabled(in_code, egui::Button::new("Cut (Ctrl+X)"))
+                        .clicked()
+                    {
+                        self.code_editor.pending_command = Some(EditorCommand::Cut);
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(in_code, egui::Button::new("Copy (Ctrl+C)"))
+                        .clicked()
+                    {
+                        self.code_editor.pending_command = Some(EditorCommand::Copy);
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(in_code, egui::Button::new("Paste (Ctrl+V)"))
+                        .clicked()
+                    {
+                        self.code_editor.pending_command = Some(EditorCommand::Paste);
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(in_code, egui::Button::new("Select All (Ctrl+A)"))
+                        .clicked()
+                    {
+                        self.code_editor.pending_command = Some(EditorCommand::SelectAll);
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(in_code, egui::Button::new("Autocomplete (Ctrl+Space)"))
+                        .clicked()
+                    {
+                        self.code_editor.pending_command = Some(EditorCommand::TriggerAutocomplete);
+                        ui.close();
+                    }
+                    ui.separator();
                     if ui.button("Undo Form Edit (Ctrl+Z)").clicked() {
                         let _ = self.project.undo();
                         ui.close();
@@ -411,6 +504,9 @@ impl eframe::App for WolfBasicIdeApp {
                 if ui.button("Open").clicked() {
                     self.open_project_dialog();
                 }
+                ui.menu_button("Recent", |ui| {
+                    self.show_recent_menu_items(ui);
+                });
                 if ui.button("Save").clicked() {
                     self.save_project_dialog();
                 }
@@ -696,10 +792,12 @@ impl eframe::App for WolfBasicIdeApp {
 
                 ui.separator();
                 ui.strong("Inspector");
-                if let Some(jump_line) =
-                    self.properties
-                        .show(ui, &mut self.project, &self.designer.selection)
-                {
+                if let Some(jump_line) = self.properties.show(
+                    ui,
+                    &mut self.project,
+                    &self.designer.selection,
+                    &self.theme,
+                ) {
                     self.center_mode = CenterMode::Code;
                     self.code_editor.scroll_to_line = Some(jump_line);
                 }
@@ -708,6 +806,8 @@ impl eframe::App for WolfBasicIdeApp {
         // Bottom Dock: Immediate Window & Errors
         egui::Panel::bottom("ide_bottom_dock")
             .default_size(150.0)
+            .min_size(80.0)
+            .max_size(520.0)
             .resizable(true)
             .show(ui, |ui| {
                 let sources = self.project.to_sources();
@@ -767,17 +867,14 @@ impl eframe::App for WolfBasicIdeApp {
                     }
                 },
                 Some(ActiveItem::Module(midx)) => {
-                    if let Some(entry) = self.project.modules.get_mut(midx) {
-                        self.code_editor.show_module_code(
-                            ui,
-                            &mut entry.module.code,
-                            &mut entry.dirty,
-                            &entry.module.name,
-                            false,
-                            &[],
-                            &self.theme,
-                        );
-                    }
+                    self.code_editor.show_module_code(
+                        ui,
+                        &mut self.project,
+                        midx,
+                        false,
+                        &[],
+                        &self.theme,
+                    );
                 }
                 Some(ActiveItem::Class(cidx)) => {
                     let we_vars = self
@@ -793,17 +890,14 @@ impl eframe::App for WolfBasicIdeApp {
                             (v, evs)
                         })
                         .collect();
-                    if let Some(entry) = self.project.classes.get_mut(cidx) {
-                        self.code_editor.show_module_code(
-                            ui,
-                            &mut entry.module.code,
-                            &mut entry.dirty,
-                            &entry.module.name,
-                            true,
-                            &we_events,
-                            &self.theme,
-                        );
-                    }
+                    self.code_editor.show_module_code(
+                        ui,
+                        &mut self.project,
+                        cidx,
+                        true,
+                        &we_events,
+                        &self.theme,
+                    );
                 }
                 None => {
                     ui.centered_and_justified(|ui| {

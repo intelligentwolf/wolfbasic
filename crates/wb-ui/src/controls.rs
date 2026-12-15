@@ -229,7 +229,21 @@ pub fn render_control(
         .unwrap_or(9.5)
         .clamp(7.0, 36.0) as f32
         + 3.0;
-    let font = FontId::proportional(font_size);
+    let font_name_low = ctrl.get_str("fontname").to_ascii_lowercase();
+    let font = if font_name_low.contains("mono")
+        || font_name_low.contains("courier")
+        || font_name_low.contains("consolas")
+        || font_name_low.contains("fira")
+        || font_name_low.contains("jetbrains")
+    {
+        FontId::monospace(font_size)
+    } else {
+        FontId::proportional(font_size)
+    };
+    let font_italic = ctrl.get_bool("fontitalic", false);
+    let font_underline = ctrl.get_bool("fontunderline", false);
+    let font_strike = ctrl.get_bool("fontstrikethru", false);
+    let tip = ctrl.get_str("tooltiptext");
 
     let back_raw = ctrl.get_i64("backcolor", -2147483633) as u32;
     let fore_raw = ctrl.get_i64("forecolor", -2147483630) as u32;
@@ -243,14 +257,21 @@ pub fn render_control(
     match kind_low.as_str() {
         "vb.commandbutton" => {
             let caption = ctrl.get_str("caption");
+            let custom_bg = ctrl.get_i64("style", 0) == 1 && back_raw != 0x8000_000F;
             if design_mode {
-                paint_wolf_button(ui.painter(), rect, &caption, font, fg, theme.control_face, theme, false);
+                let face = if custom_bg { bg } else { theme.control_face };
+                paint_wolf_button(ui.painter(), rect, &caption, font, fg, face, theme, false);
             } else {
                 let id = ui.make_persistent_id(("wb_btn", form_name, ctrl.id));
-                let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+                let mut resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+                if !tip.is_empty() {
+                    resp = resp.on_hover_text(&tip);
+                }
                 let hovered = enabled && resp.hovered();
                 let face = if resp.is_pointer_button_down_on() {
                     theme.recessed_bg
+                } else if custom_bg {
+                    bg
                 } else if hovered {
                     theme.elevated_bg
                 } else {
@@ -300,13 +321,26 @@ pub fn render_control(
                 2 => rect.center(),
                 _ => Pos2::new(rect.left() + 4.0, rect.center().y),
             };
-            ui.painter().text(pos, align, &caption, font, fg);
+            paint_styled_text(
+                ui,
+                pos,
+                align,
+                &caption,
+                font,
+                fg,
+                font_italic,
+                font_underline,
+                font_strike,
+            );
             if !design_mode && enabled {
-                let resp = ui.interact(
+                let mut resp = ui.interact(
                     rect,
                     ui.make_persistent_id(("wb_lbl", form_name, ctrl.id)),
                     Sense::click(),
                 );
+                if !tip.is_empty() {
+                    resp = resp.on_hover_text(&tip);
+                }
                 if resp.clicked() {
                     events.push(UiEvent::Click {
                         form: form_name.to_string(),
@@ -319,52 +353,88 @@ pub fn render_control(
         "vb.textbox" => {
             let mut text = ctrl.get_str("text");
             let multiline = ctrl.get_bool("multiline", false);
+            let locked = ctrl.get_bool("locked", false);
+            let max_len = ctrl.get_i64("maxlength", 0).max(0) as usize;
             let pw = ctrl.get_str("passwordchar");
+            let align = match ctrl.get_i64("alignment", 0) {
+                1 => egui::Align::Max,
+                2 => egui::Align::Center,
+                _ => egui::Align::Min,
+            };
             let fill = if back_raw == 0x8000_000F {
                 theme.elevated_bg
             } else {
                 bg
             };
             ui.painter().rect_filled(rect, CornerRadius::same(2), fill);
-            ui.painter().rect_stroke(
-                rect,
-                CornerRadius::same(2),
-                Stroke::new(1.0, theme.control_border),
-                StrokeKind::Inside,
-            );
+            if ctrl.get_i64("borderstyle", 1) != 0 {
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::same(2),
+                    Stroke::new(1.0, theme.control_border),
+                    StrokeKind::Inside,
+                );
+            }
             if design_mode {
                 let shown = if !pw.is_empty() {
                     pw.repeat(text.chars().count())
                 } else {
                     text
                 };
-                ui.painter().text(
-                    Pos2::new(rect.left() + 6.0, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    shown,
+                let (dalign, dpos) = match align {
+                    egui::Align::Max => (Align2::RIGHT_CENTER, Pos2::new(rect.right() - 6.0, rect.center().y)),
+                    egui::Align::Center => (Align2::CENTER_CENTER, rect.center()),
+                    egui::Align::Min => (Align2::LEFT_CENTER, Pos2::new(rect.left() + 6.0, rect.center().y)),
+                };
+                paint_styled_text(
+                    ui,
+                    dpos,
+                    dalign,
+                    &shown,
                     font,
                     fg,
+                    font_italic,
+                    font_underline,
+                    font_strike,
                 );
             } else {
                 let inner = rect.shrink2(Vec2::new(4.0, 2.0));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
-                let edit = if multiline {
+                let multi_align = match align {
+                    egui::Align::Max => Align2::RIGHT_TOP,
+                    egui::Align::Center => Align2::CENTER_TOP,
+                    egui::Align::Min => Align2::LEFT_TOP,
+                };
+                let single_align = match align {
+                    egui::Align::Max => Align2::RIGHT_CENTER,
+                    egui::Align::Center => Align2::CENTER_CENTER,
+                    egui::Align::Min => Align2::LEFT_CENTER,
+                };
+                let mut edit = if multiline {
                     egui::TextEdit::multiline(&mut text)
                         .font(font)
                         .text_color(fg)
+                        .align(multi_align)
                         .frame(egui::Frame::NONE)
                         .desired_width(inner.width())
-                        .interactive(enabled)
+                        .interactive(enabled && !locked)
                 } else {
                     egui::TextEdit::singleline(&mut text)
                         .font(font)
                         .text_color(fg)
+                        .align(single_align)
                         .password(!pw.is_empty())
                         .frame(egui::Frame::NONE)
                         .desired_width(inner.width())
-                        .interactive(enabled)
+                        .interactive(enabled && !locked)
                 };
-                let resp = child.add_sized(inner.size(), edit);
+                if max_len > 0 {
+                    edit = edit.char_limit(max_len);
+                }
+                let mut resp = child.add_sized(inner.size(), edit);
+                if !tip.is_empty() {
+                    resp = resp.on_hover_text(&tip);
+                }
                 if resp.gained_focus() || resp.clicked() {
                     events.push(UiEvent::FocusGained {
                         form: form_name.to_string(),
@@ -421,11 +491,14 @@ pub fn render_control(
                 fg,
             );
             if !design_mode && enabled {
-                let resp = ui.interact(
+                let mut resp = ui.interact(
                     rect,
                     ui.make_persistent_id(("wb_chk", form_name, ctrl.id)),
                     Sense::click(),
                 );
+                if !tip.is_empty() {
+                    resp = resp.on_hover_text(&tip);
+                }
                 if resp.clicked() {
                     checked = !checked;
                     let v = if checked { 1 } else { 0 };
@@ -462,11 +535,14 @@ pub fn render_control(
                 fg,
             );
             if !design_mode && enabled {
-                let resp = ui.interact(
+                let mut resp = ui.interact(
                     rect,
                     ui.make_persistent_id(("wb_opt", form_name, ctrl.id)),
                     Sense::click(),
                 );
+                if !tip.is_empty() {
+                    resp = resp.on_hover_text(&tip);
+                }
                 if resp.clicked() {
                     events.push(UiEvent::OptionSelected {
                         form: form_name.to_string(),
@@ -487,6 +563,9 @@ pub fn render_control(
                 Pos2::new(rect.left(), rect.top() + 8.0),
                 rect.right_bottom(),
             );
+            if back_raw != 0x8000_000F {
+                ui.painter().rect_filled(frame_rect, CornerRadius::same(4), bg);
+            }
             ui.painter().rect_stroke(
                 frame_rect,
                 CornerRadius::same(4),
@@ -498,18 +577,24 @@ pub fn render_control(
                     Pos2::new(rect.left() + 8.0, rect.top()),
                     Vec2::new((caption.len() as f32 * 7.5 + 8.0).min(rect.width() - 16.0), 16.0),
                 );
-                ui.painter().rect_filled(text_bg, CornerRadius::ZERO, theme.form_surface);
-                ui.painter().text(
+                let label_bg = if back_raw != 0x8000_000F { bg } else { theme.form_surface };
+                ui.painter().rect_filled(text_bg, CornerRadius::ZERO, label_bg);
+                paint_styled_text(
+                    ui,
                     Pos2::new(rect.left() + 12.0, rect.top() + 8.0),
                     Align2::LEFT_CENTER,
                     &caption,
                     font,
                     fg,
+                    font_italic,
+                    font_underline,
+                    font_strike,
                 );
             }
         }
         "vb.listbox" => {
-            ui.painter().rect_filled(rect, CornerRadius::same(2), theme.elevated_bg);
+            let fill = if back_raw == 0x8000_000F { theme.elevated_bg } else { bg };
+            ui.painter().rect_filled(rect, CornerRadius::same(2), fill);
             ui.painter().rect_stroke(
                 rect,
                 CornerRadius::same(2),
@@ -688,8 +773,18 @@ pub fn render_control(
         "vb.shape" => {
             let shape_kind = ctrl.get_i64("shape", 0);
             let back_style = ctrl.get_i64("backstyle", 0);
-            let fill = if back_style == 1 { bg } else { Color32::TRANSPARENT };
-            let stroke = Stroke::new(1.5, fg);
+            let fill_style = ctrl.get_i64("fillstyle", 1);
+            let border_raw = ctrl.get_i64("bordercolor", -2147483640) as u32;
+            let border_w = (ctrl.get_i64("borderwidth", 1).max(1) as f32).min(12.0);
+            let fill_raw = ctrl.get_i64("fillcolor", 0) as u32;
+            let fill = if fill_style == 0 {
+                ole_color_to_color32(fill_raw, theme)
+            } else if back_style == 1 {
+                bg
+            } else {
+                Color32::TRANSPARENT
+            };
+            let stroke = Stroke::new(border_w, ole_color_to_color32(border_raw, theme));
             match shape_kind {
                 2 | 3 => {
                     let rad = (rect.width().min(rect.height())) * 0.5;
@@ -719,10 +814,12 @@ pub fn render_control(
             let y1 = twips_to_px(ctrl.get_i64("y1", 0));
             let x2 = twips_to_px(ctrl.get_i64("x2", 1000));
             let y2 = twips_to_px(ctrl.get_i64("y2", 0));
+            let border_raw = ctrl.get_i64("bordercolor", -2147483640) as u32;
+            let border_w = (ctrl.get_i64("borderwidth", 1).max(1) as f32).min(12.0);
             let origin = rect.left_top();
             ui.painter().line_segment(
                 [Pos2::new(origin.x, origin.y), Pos2::new(origin.x + (x2 - x1).abs().max(rect.width()), origin.y + (y2 - y1).abs())],
-                Stroke::new(1.5, fg),
+                Stroke::new(border_w, ole_color_to_color32(border_raw, theme)),
             );
         }
         "vb.hscrollbar" | "vb.vscrollbar" => {
@@ -798,6 +895,56 @@ pub fn render_control(
             );
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_styled_text(
+    ui: &Ui,
+    pos: Pos2,
+    align: Align2,
+    text: &str,
+    font: FontId,
+    fg: Color32,
+    italic: bool,
+    underline: bool,
+    strike: bool,
+) {
+    if !italic && !underline && !strike {
+        ui.painter().text(pos, align, text, font, fg);
+        return;
+    }
+    let mut job = egui::text::LayoutJob::default();
+    let fmt = egui::TextFormat {
+        font_id: font,
+        color: fg,
+        italics: italic,
+        underline: if underline {
+            Stroke::new(1.0, fg)
+        } else {
+            Stroke::NONE
+        },
+        strikethrough: if strike {
+            Stroke::new(1.0, fg)
+        } else {
+            Stroke::NONE
+        },
+        ..Default::default()
+    };
+    job.append(text, 0.0, fmt);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let sz = galley.size();
+    let dx = match align.x() {
+        egui::Align::Center => sz.x * 0.5,
+        egui::Align::Max => sz.x,
+        egui::Align::Min => 0.0,
+    };
+    let dy = match align.y() {
+        egui::Align::Center => sz.y * 0.5,
+        egui::Align::Max => sz.y,
+        egui::Align::Min => 0.0,
+    };
+    ui.painter()
+        .galley(Pos2::new(pos.x - dx, pos.y - dy), galley, fg);
 }
 
 #[allow(clippy::too_many_arguments)]

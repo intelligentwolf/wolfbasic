@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["IntelligentWolf Ltd <Oak House, Reeds Crescent, Watford WD24 4QP>"]
@@ -27,3 +27,4 @@ rfd = "0.18"
 ureq = "3.6"
 rusqlite = { version = "0.44", features = ["bundled"] }
 mysql = { version = "28.0", default-features = false, features = ["minimal-rust", "buffer-pool", "rustls-tls"] }
+arboard = "3.7"

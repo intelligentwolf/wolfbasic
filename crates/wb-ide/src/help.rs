@@ -105,6 +105,8 @@ impl HelpWindowState {
                                 ui.label("• F1: Open Help   |   Ctrl+S: Save Project   |   File -> Exit prompts to save");
                                 ui.label("• F5: Run project   |   Shift+F5: Stop running project");
                                 ui.label("• Ctrl+Z / Ctrl+Y: Undo / Redo form designer edits");
+                                ui.label("• Ctrl+Space: Trigger Code Editor autocomplete (or type ., !, or 2+ chars)");
+                                ui.label("• Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+A: Cut, Copy, Paste, and Select All in editor");
                                 ui.label("• Delete: Remove selected control on form");
                                 ui.add_space(8.0);
                                 ui.strong("Launcher & CLI (`wolfbasic`)");

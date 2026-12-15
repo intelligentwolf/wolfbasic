@@ -33,6 +33,7 @@ impl BottomDockState {
         session: &mut Option<RuntimeSession>,
         sources: &wb_compiler::ProjectSources,
     ) -> Option<IdeDiagnostic> {
+        ui.set_min_height(ui.available_height());
         let mut jump_to = None;
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.tab, BottomTab::Immediate, "Immediate Window");
@@ -98,6 +99,7 @@ impl BottomDockState {
 
                 egui::ScrollArea::vertical()
                     .id_salt("imm_scroll")
+                    .auto_shrink([false, false])
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
                         if self.immediate_log.is_empty() {
@@ -115,6 +117,7 @@ impl BottomDockState {
             BottomTab::Errors => {
                 egui::ScrollArea::vertical()
                     .id_salt("err_scroll")
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
                         if self.diagnostics.is_empty() {
                             ui.colored_label(theme.success, "No errors.");

@@ -1,10 +1,12 @@
 mod app;
+mod autocomplete;
 mod code_editor;
 mod designer;
 mod help;
 mod immediate;
 mod project;
 mod properties;
+mod recent;
 
 use std::path::PathBuf;
 

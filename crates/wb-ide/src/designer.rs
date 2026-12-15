@@ -3,7 +3,8 @@ use egui::{Color32, CornerRadius, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Ui
 use wb_runtime::forms::RuntimeForm;
 use wb_syntax::{ControlDef, PropValue, px_to_twips, twips_to_px};
 use wb_ui::{
-    ToolKind, WolfTheme, control_rect_in_form, paint_form_design_chrome, render_control,
+    ToolKind, WolfTheme, control_rect_in_form, ole_color_to_color32, paint_form_design_chrome,
+    render_control,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +131,19 @@ impl FormDesignerState {
                     .unwrap_or(&entry.form.name);
                 let client_rect =
                     paint_form_design_chrome(ui.painter(), outer_rect, caption, theme);
+                if let Some(bc) = entry
+                    .form
+                    .properties
+                    .get("BackColor")
+                    .and_then(|v| v.as_color())
+                    && bc != 0x8000_000F
+                {
+                    ui.painter().rect_filled(
+                        client_rect,
+                        CornerRadius::ZERO,
+                        ole_color_to_color32(bc, theme),
+                    );
+                }
 
                 // Alignment dot grid
                 let step = self.grid_size_px.max(4.0);

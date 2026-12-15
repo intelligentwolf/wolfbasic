@@ -15,9 +15,9 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 
 - **Visual Form Designer IDE (`wb-ide` / Wolf Basic Studio)**
   - Drag-and-drop **Toolbox** with classic controls, grids, common views, network controls, and data controls
-  - Dual **Properties | Events** inspector with design-time `DataSource` picker and property editing
-  - Integrated **Code Editor** with double-click / inspector event handler generation (`Private Sub ctrl_Event(...)`)
-  - **Project Explorer** (Forms, Modules `.bas`, Classes `.cls`) and **Project Properties** startup selector (`Form` or `Sub Main`)
+  - Categorized & A–Z **Properties | Events** inspector with search filter, typed dropdowns, RGB/system color pickers, `BeginProperty Font` round-tripping, and `DataSource` picker
+  - Integrated **Code Editor** with context-aware **Autocomplete (`Ctrl+Space`)**, **Cut / Copy / Paste / Select All**, and double-click event handler generation (`Private Sub ctrl_Event(...)`)
+  - **Project Explorer** (Forms, Modules `.bas`, Classes `.cls`), **Recent Projects** history, and **Project Properties** startup selector (`Form` or `Sub Main`)
   - Live **Immediate Window** (`? expr` evaluation during runtime), **Run / Stop (`F5` / `Shift+F5`)**, **Make Exe** binary packager, **Undo / Redo**, **Save Project (`Ctrl+S`)** & **File -> Exit** unsaved-changes confirmation, and built-in **Help (`F1`)** / **About** dialog
 
 - **VB6-Compatible Language, Modules & Classes**

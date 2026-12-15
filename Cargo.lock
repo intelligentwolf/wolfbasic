@@ -3967,7 +3967,7 @@ dependencies = [
 
 [[package]]
 name = "wb-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "wb-compiler",
  "wb-runtime",
@@ -3976,7 +3976,7 @@ dependencies = [
 
 [[package]]
 name = "wb-compiler"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -3985,11 +3985,13 @@ dependencies = [
 
 [[package]]
 name = "wb-ide"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "arboard",
  "eframe",
  "egui",
  "rfd",
+ "serde_json",
  "wb-compiler",
  "wb-runtime",
  "wb-syntax",
@@ -3998,7 +4000,7 @@ dependencies = [
 
 [[package]]
 name = "wb-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "mysql",
@@ -4013,7 +4015,7 @@ dependencies = [
 
 [[package]]
 name = "wb-stub"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "wb-compiler",
  "wb-runtime",
@@ -4022,7 +4024,7 @@ dependencies = [
 
 [[package]]
 name = "wb-syntax"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -4030,7 +4032,7 @@ dependencies = [
 
 [[package]]
 name = "wb-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "egui",
