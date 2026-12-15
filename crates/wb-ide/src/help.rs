@@ -154,7 +154,7 @@ impl HelpWindowState {
                         .show(ui, |ui| {
                             ui.strong(format!("Copyright © 2026 {COPYRIGHT_HOLDER}"));
                             ui.label(COPYRIGHT_ADDRESS);
-                            ui.label("All rights reserved.");
+                            ui.label("IDE & CLI: GPL-3.0-or-later | Runtime & Stub: MIT OR Apache-2.0");
                         });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {

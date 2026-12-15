@@ -90,7 +90,7 @@ jobs:
           cp "target/${{ matrix.target }}/release/wb-ide" "$stage/"
           cp "target/${{ matrix.target }}/release/wb" "$stage/"
           cp "target/${{ matrix.target }}/release/wb-stub" "$stage/"
-          cp wolfbasic README.md COPYRIGHT "$stage/"
+          cp wolfbasic README.md COPYRIGHT LICENSE LICENSE-MIT LICENSE-APACHE "$stage/"
           cp -r examples "$stage/"
           tar -C dist -czf "dist/wolfbasic-${{ matrix.platform }}.tar.gz" "wolfbasic-${{ matrix.platform }}"
 
@@ -103,7 +103,7 @@ jobs:
           Copy-Item "target/${{ matrix.target }}/release/wb-ide.exe" "$stage/"
           Copy-Item "target/${{ matrix.target }}/release/wb.exe" "$stage/"
           Copy-Item "target/${{ matrix.target }}/release/wb-stub.exe" "$stage/"
-          Copy-Item "wolfbasic.cmd", "README.md", "COPYRIGHT" "$stage/"
+          Copy-Item "wolfbasic.cmd", "README.md", "COPYRIGHT", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE" "$stage/"
           Copy-Item -Recurse "examples" "$stage/examples"
           Compress-Archive -Path $stage -DestinationPath "dist/wolfbasic-${{ matrix.platform }}.zip" -Force
 

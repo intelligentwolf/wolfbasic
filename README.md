@@ -3,6 +3,7 @@
 [![CI](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml/badge.svg)](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/intelligentwolf/wolfbasic)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%7C%20MIT%2FApache--2.0-orange)](#license--copyright)
 [![Sponsor IntelligentWolf](https://img.shields.io/badge/Sponsor-IntelligentWolf-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/intelligentwolf)
 
 **Wolf Basic** is a Visual Basic 6–compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
@@ -181,10 +182,16 @@ If you find Wolf Basic or IntelligentWolf's open-source tools useful, you can su
 
 ## License & Copyright
 
-Dual-licensed under **MIT OR Apache-2.0** (see `Cargo.toml`).
+Wolf Basic uses a **split license**:
+
+| Component | Crates | License |
+| :--- | :--- | :--- |
+| **Wolf Basic Studio IDE & CLI** | `wb-ide`, `wb-cli` | **GPL-3.0-or-later** ([`LICENSE`](LICENSE)) |
+| **Runtime, UI, Stub & Core Libraries** | `wb-runtime`, `wb-ui`, `wb-stub`, `wb-compiler`, `wb-syntax` | **MIT OR Apache-2.0** ([`LICENSE-MIT`](LICENSE-MIT), [`LICENSE-APACHE`](LICENSE-APACHE)) |
+
+> Standalone applications compiled with Wolf Basic (`wb build` / **Make Exe**) link only the `MIT OR Apache-2.0` runtime/stub crates — they carry **no GPL obligations** and can be distributed under any license, including closed-source commercial software.
 
 ```text
 Copyright (c) 2026 IntelligentWolf Ltd
 Oak House, Reeds Crescent, Watford WD24 4QP
-All rights reserved.
 ```

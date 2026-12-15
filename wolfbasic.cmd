@@ -67,5 +67,5 @@ exit /b 0
 echo Wolf Basic %VERSION%
 echo Copyright (c) 2026 IntelligentWolf Ltd
 echo Oak House, Reeds Crescent, Watford WD24 4QP
-echo All rights reserved.
+echo License: GPL-3.0-or-later (IDE/CLI) ^| MIT OR Apache-2.0 (Runtime/Stub)
 exit /b 0

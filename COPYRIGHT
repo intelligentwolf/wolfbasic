@@ -1,6 +1,14 @@
 Copyright (c) 2026 IntelligentWolf Ltd
 Oak House, Reeds Crescent, Watford WD24 4QP
-All rights reserved.
 
-Wolf Basic, Wolf Basic Studio, and the Wolf Basic Compiler & Runtime are products of
-IntelligentWolf Ltd (Oak House, Reeds Crescent, Watford WD24 4QP).
+Wolf Basic is licensed under a split license to protect the open-source IDE while
+keeping every executable developers build with Wolf Basic 100% free of copyleft
+obligations:
+
+- Wolf Basic Studio IDE & CLI (`wb-ide`, `wb-cli`): GNU General Public License
+  v3.0 or later (`GPL-3.0-or-later`, see `LICENSE`).
+- Wolf Basic Runtime, UI, Stub & Core Libraries (`wb-runtime`, `wb-ui`,
+  `wb-stub`, `wb-compiler`, `wb-syntax`): Dual-licensed under `MIT OR Apache-2.0`
+  (see `LICENSE-MIT` and `LICENSE-APACHE`). Standalone applications compiled with
+  Wolf Basic embed only the runtime/stub crates and may be distributed under any
+  license, including commercial/closed-source software.
