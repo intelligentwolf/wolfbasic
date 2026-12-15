@@ -1,5 +1,7 @@
 # Wolf Basic
 
+[![Sponsor IntelligentWolf](https://img.shields.io/badge/Sponsor-IntelligentWolf-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/intelligentwolf)
+
 **Wolf Basic** is a Visual Basic 6–compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
 
 Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and `.cls` class modules with full event-driven programming, data binding, networking, and desktop UI controls — compiled and executed natively on Linux and desktop platforms via Rust.
@@ -47,6 +49,14 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 
 - [Rust toolchain](https://rustup.rs/) (`cargo` and `rustc` supporting Rust edition `2024`)
 - Standard Linux desktop/graphics development libraries required by `eframe` / `egui`
+
+### Prebuilt Downloads (Windows, macOS & Linux)
+
+Download ready-to-run archives from the **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases)** page:
+
+- **Windows (`x86_64`)** — Extract `wolfbasic-windows-x86_64.zip` and run `wolfbasic.cmd` (or `wb-ide.exe`)
+- **macOS (`Apple Silicon` / `Intel`)** — Extract `wolfbasic-macos-aarch64.tar.gz` or `wolfbasic-macos-x86_64.tar.gz` and run `./wolfbasic` (or `./wb-ide`)
+- **Linux (`x86_64`)** — Extract `wolfbasic-linux-x86_64.tar.gz` and run `./wolfbasic`
 
 ### Run with `wolfbasic`
 
@@ -127,6 +137,10 @@ We build high-performance native infrastructure, developer tooling, and connecte
 - **[WolfProxy](https://github.com/intelligentwolf/wolfproxy)** — High-performance reverse proxy and traffic gateway built by the Wolf Software Systems / IntelligentWolf team.
 - **[Wolf Territories Grid](https://wolf-grid.com)** & **[WolfViewer](https://github.com/intelligentwolf/wolfviewer)** — A living, free 3D & VR online virtual world powered by our custom desktop engine (**WolfViewer**), featuring playable 3D arcade & parlour games, live Earth weather & settling snow, ocean encounters, railways/ships/space exploration, and Wolf Coins.
 - **Wolf Basic** *(this repository)* — Bringing classic rapid visual application development, forms, classes, data binding, and single-binary compilation to modern Rust desktops.
+
+### Support & Sponsor
+
+If you find Wolf Basic or IntelligentWolf's open-source tools useful, you can support our ongoing development via **[GitHub Sponsors (@intelligentwolf)](https://github.com/sponsors/intelligentwolf)** (also accessible from the **Sponsor** button at the top of this repository).
 
 ---
 

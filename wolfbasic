@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Resolve repository root even when invoked through a symlink (e.g. ~/.local/bin/wolfbasic).
-SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
+# Resolve repository or extracted release directory even when invoked through a symlink.
+SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
 REPO_DIR="$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)"
 RELEASE_DIR="$REPO_DIR/target/release"
 VERSION="0.1.0"
@@ -35,8 +35,34 @@ EOF
 }
 
 build_release_binaries() {
+    if [[ ! -f "$REPO_DIR/Cargo.toml" ]]; then
+        echo "Error: Cargo.toml not found in $REPO_DIR and prebuilt binaries are missing." >&2
+        exit 1
+    fi
     echo "Building Wolf Basic release binaries..." >&2
     cargo build --release --manifest-path "$REPO_DIR/Cargo.toml" -p wb-ide -p wb-cli -p wb-stub
+}
+
+resolve_cli() {
+    if [[ -x "$REPO_DIR/wb" ]] && [[ -x "$REPO_DIR/wb-stub" ]]; then
+        echo "$REPO_DIR/wb"
+        return 0
+    fi
+    if [[ ! -x "$RELEASE_DIR/wb" ]] || [[ ! -x "$RELEASE_DIR/wb-stub" ]]; then
+        build_release_binaries
+    fi
+    echo "$RELEASE_DIR/wb"
+}
+
+resolve_ide() {
+    if [[ -x "$REPO_DIR/wb-ide" ]]; then
+        echo "$REPO_DIR/wb-ide"
+        return 0
+    fi
+    if [[ ! -x "$RELEASE_DIR/wb-ide" ]]; then
+        build_release_binaries
+    fi
+    echo "$RELEASE_DIR/wb-ide"
 }
 
 if [[ $# -gt 0 ]]; then
@@ -58,15 +84,9 @@ if [[ $# -gt 0 ]]; then
             exec "$RELEASE_DIR/wb-ide" "$@"
             ;;
         check|run|build)
-            if [[ ! -x "$RELEASE_DIR/wb" ]] || [[ ! -x "$RELEASE_DIR/wb-stub" ]]; then
-                build_release_binaries
-            fi
-            exec "$RELEASE_DIR/wb" "$@"
+            exec "$(resolve_cli)" "$@"
             ;;
     esac
 fi
 
-if [[ ! -x "$RELEASE_DIR/wb-ide" ]]; then
-    build_release_binaries
-fi
-exec "$RELEASE_DIR/wb-ide" "$@"
+exec "$(resolve_ide)" "$@"

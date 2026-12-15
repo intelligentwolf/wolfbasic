@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: ""
+            run_smoke: true
+          - platform: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: ".exe"
+            run_smoke: true
+          - platform: macos-aarch64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            ext: ""
+            run_smoke: true
+          - platform: macos-x86_64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            ext: ""
+            run_smoke: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.platform }}
+
+      - name: Build release binaries
+        run: cargo build --release --target ${{ matrix.target }} -p wb-ide -p wb-cli -p wb-stub
+
+      - name: Smoke test CLI & standalone executable (Unix)
+        if: runner.os != 'Windows' && matrix.run_smoke
+        shell: bash
+        run: |
+          "./target/${{ matrix.target }}/release/wb" check examples/data_binding_demo/DataDemo.vbp
+          "./target/${{ matrix.target }}/release/wb" build examples/data_binding_demo/DataDemo.vbp -o /tmp/wb_smoke_bin
+          /tmp/wb_smoke_bin --smoke-test
+          rm -f /tmp/wb_smoke_bin
+
+      - name: Smoke test CLI & standalone executable (Windows)
+        if: runner.os == 'Windows' && matrix.run_smoke
+        shell: pwsh
+        run: |
+          & ".\target\${{ matrix.target }}\release\wb.exe" check examples\data_binding_demo\DataDemo.vbp
+          $smokeOut = Join-Path $env:RUNNER_TEMP "wb_smoke_bin.exe"
+          & ".\target\${{ matrix.target }}\release\wb.exe" build examples\data_binding_demo\DataDemo.vbp -o $smokeOut
+          & $smokeOut --smoke-test
+          Remove-Item -Force $smokeOut
+
+      - name: Package archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          stage="dist/wolfbasic-${{ matrix.platform }}"
+          mkdir -p "$stage"
+          cp "target/${{ matrix.target }}/release/wb-ide" "$stage/"
+          cp "target/${{ matrix.target }}/release/wb" "$stage/"
+          cp "target/${{ matrix.target }}/release/wb-stub" "$stage/"
+          cp wolfbasic README.md COPYRIGHT "$stage/"
+          cp -r examples "$stage/"
+          tar -C dist -czf "dist/wolfbasic-${{ matrix.platform }}.tar.gz" "wolfbasic-${{ matrix.platform }}"
+
+      - name: Package archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stage = "dist/wolfbasic-${{ matrix.platform }}"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/wb-ide.exe" "$stage/"
+          Copy-Item "target/${{ matrix.target }}/release/wb.exe" "$stage/"
+          Copy-Item "target/${{ matrix.target }}/release/wb-stub.exe" "$stage/"
+          Copy-Item "wolfbasic.cmd", "README.md", "COPYRIGHT" "$stage/"
+          Copy-Item -Recurse "examples" "$stage/examples"
+          Compress-Archive -Path $stage -DestinationPath "dist/wolfbasic-${{ matrix.platform }}.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wolfbasic-${{ matrix.platform }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd release-assets
+          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
