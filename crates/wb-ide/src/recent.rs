@@ -1,6 +1,71 @@
 use std::path::{Path, PathBuf};
+use wb_ui::ThemeMode;
 
 pub const MAX_RECENT: usize = 10;
+
+/// Persistent user IDE preferences stored in `settings.json`.
+#[derive(Debug, Clone)]
+pub struct IdeSettings {
+    pub theme: ThemeMode,
+    storage_path: Option<PathBuf>,
+}
+
+impl Default for IdeSettings {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::ForgeLight,
+            storage_path: None,
+        }
+    }
+}
+
+impl IdeSettings {
+    pub fn load() -> Self {
+        let Some(dir) = default_config_dir() else {
+            return Self::default();
+        };
+        Self::load_from(dir.join("settings.json"))
+    }
+
+    pub fn load_from(path: PathBuf) -> Self {
+        let theme = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .and_then(|v| v.get("theme").and_then(|t| t.as_str()).map(str::to_string))
+            .map(|t| match t.trim().to_ascii_lowercase().as_str() {
+                "dark" | "forgedark" => ThemeMode::ForgeDark,
+                _ => ThemeMode::ForgeLight,
+            })
+            .unwrap_or(ThemeMode::ForgeLight);
+        Self {
+            theme,
+            storage_path: Some(path),
+        }
+    }
+
+    pub fn set_theme(&mut self, mode: ThemeMode) {
+        self.theme = mode;
+        self.save();
+    }
+
+    fn save(&self) {
+        let Some(ref path) = self.storage_path else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let val = serde_json::json!({
+            "theme": match self.theme {
+                ThemeMode::ForgeDark => "dark",
+                ThemeMode::ForgeLight => "light",
+            }
+        });
+        if let Ok(json) = serde_json::to_string_pretty(&val) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+}
 
 /// Persistent MRU (most-recently-used) list of `.vbp` project paths.
 #[derive(Debug, Default, Clone)]
@@ -104,14 +169,13 @@ fn paths_match(a: &Path, b: &Path) -> bool {
     }
 }
 
-pub fn default_recent_file() -> Option<PathBuf> {
+pub fn default_config_dir() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         std::env::var_os("APPDATA")
-            .map(|d| PathBuf::from(d).join("WolfBasic").join("recent_projects.json"))
+            .map(|d| PathBuf::from(d).join("WolfBasic"))
             .or_else(|| {
-                std::env::var_os("USERPROFILE")
-                    .map(|h| PathBuf::from(h).join(".wolfbasic").join("recent_projects.json"))
+                std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".wolfbasic"))
             })
     }
     #[cfg(target_os = "macos")]
@@ -121,22 +185,20 @@ pub fn default_recent_file() -> Option<PathBuf> {
                 .join("Library")
                 .join("Application Support")
                 .join("WolfBasic")
-                .join("recent_projects.json")
         })
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         std::env::var_os("XDG_CONFIG_HOME")
-            .map(|d| PathBuf::from(d).join("wolfbasic").join("recent_projects.json"))
+            .map(|d| PathBuf::from(d).join("wolfbasic"))
             .or_else(|| {
-                std::env::var_os("HOME").map(|h| {
-                    PathBuf::from(h)
-                        .join(".config")
-                        .join("wolfbasic")
-                        .join("recent_projects.json")
-                })
+                std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("wolfbasic"))
             })
     }
+}
+
+pub fn default_recent_file() -> Option<PathBuf> {
+    default_config_dir().map(|d| d.join("recent_projects.json"))
 }
 
 #[cfg(test)]
@@ -182,6 +244,27 @@ mod tests {
 
         rec2.clear();
         assert!(rec2.entries.is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ide_settings_persists_light_and_dark_theme() {
+        let dir = std::env::temp_dir().join(format!("wb_settings_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.join("settings.json");
+
+        let mut cfg = IdeSettings::load_from(store.clone());
+        assert_eq!(cfg.theme, ThemeMode::ForgeLight);
+
+        cfg.set_theme(ThemeMode::ForgeDark);
+        let reloaded_dark = IdeSettings::load_from(store.clone());
+        assert_eq!(reloaded_dark.theme, ThemeMode::ForgeDark);
+
+        cfg.set_theme(ThemeMode::ForgeLight);
+        let reloaded_light = IdeSettings::load_from(store);
+        assert_eq!(reloaded_light.theme, ThemeMode::ForgeLight);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

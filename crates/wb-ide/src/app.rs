@@ -4,7 +4,7 @@ use crate::help::{COPYRIGHT_HOLDER, HelpWindowState};
 use crate::immediate::{BottomDockState, BottomTab, IdeDiagnostic};
 use crate::project::{ActiveItem, IdeProject, find_withevents_vars};
 use crate::properties::PropertiesPanelState;
-use crate::recent::RecentProjects;
+use crate::recent::{IdeSettings, RecentProjects};
 use egui::{Color32, CornerRadius, Key, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 use wb_compiler::compile_project;
@@ -40,6 +40,7 @@ pub struct WolfBasicIdeApp {
     pending_delete: Option<PendingDelete>,
     help: HelpWindowState,
     recent: RecentProjects,
+    settings: IdeSettings,
     show_project_props: bool,
     show_exit_prompt: bool,
     allow_close: bool,
@@ -50,6 +51,8 @@ impl WolfBasicIdeApp {
         let mut status_message = "Ready — Wolf Basic Studio".to_string();
         let mut persistent_error = None;
         let mut recent = RecentProjects::load();
+        let settings = IdeSettings::load();
+        let theme_mode = settings.theme;
         let project = if let Some(path) = initial_vbp {
             match IdeProject::open_vbp(&path) {
                 Ok(p) => {
@@ -74,18 +77,25 @@ impl WolfBasicIdeApp {
             properties: PropertiesPanelState::default(),
             bottom_dock: BottomDockState::default(),
             running: None,
-            theme_mode: ThemeMode::ForgeLight,
-            theme: WolfTheme::from_mode(ThemeMode::ForgeLight),
+            theme_mode,
+            theme: WolfTheme::from_mode(theme_mode),
             applied_theme: false,
             status_message,
             persistent_error,
             pending_delete: None,
             help: HelpWindowState::default(),
             recent,
+            settings,
             show_project_props: false,
             show_exit_prompt: false,
             allow_close: false,
         }
+    }
+
+    fn set_theme_mode(&mut self, ctx: &egui::Context, mode: ThemeMode) {
+        self.theme_mode = mode;
+        self.theme = apply_theme(ctx, mode);
+        self.settings.set_theme(mode);
     }
 
     fn add_existing_file_dialog(&mut self) {
@@ -444,8 +454,7 @@ impl eframe::App for WolfBasicIdeApp {
                         ThemeMode::ForgeDark => ("Switch to Forge Light", ThemeMode::ForgeLight),
                     };
                     if ui.button(next_mode.0).clicked() {
-                        self.theme_mode = next_mode.1;
-                        self.theme = apply_theme(ui.ctx(), self.theme_mode);
+                        self.set_theme_mode(ui.ctx(), next_mode.1);
                         ui.close();
                     }
                 });
@@ -537,11 +546,11 @@ impl eframe::App for WolfBasicIdeApp {
                     ThemeMode::ForgeDark => "Light",
                 };
                 if ui.button(theme_lbl).clicked() {
-                    self.theme_mode = match self.theme_mode {
+                    let next = match self.theme_mode {
                         ThemeMode::ForgeLight => ThemeMode::ForgeDark,
                         ThemeMode::ForgeDark => ThemeMode::ForgeLight,
                     };
-                    self.theme = apply_theme(ui.ctx(), self.theme_mode);
+                    self.set_theme_mode(ui.ctx(), next);
                 }
             });
         });
