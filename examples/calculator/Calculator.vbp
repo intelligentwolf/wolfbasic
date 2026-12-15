@@ -1,0 +1,10 @@
+Type=Exe
+Form=frmCalc.frm
+Module=modMath; modMath.bas
+Startup="frmCalc"
+ExeName32="Calculator.exe"
+Name="Calculator"
+Title="Wolf Basic Calculator"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

@@ -1,0 +1,1580 @@
+pub mod bundle_io;
+pub mod data;
+pub mod error;
+pub mod forms;
+pub mod net;
+pub mod stdlib;
+pub mod value;
+pub mod vm;
+
+pub use error::RuntimeError;
+pub use forms::{DrawCommand, RuntimeControl, RuntimeForm};
+pub use value::{ObjectRef, Variant, VbArray, VbClassInstance, VbCollection, VbUdt};
+pub use vm::{HeadlessHost, RuntimeHost, Vm};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wb_compiler::{ProjectSources, compile_immediate_expr, compile_project};
+    use wb_syntax::{FormDef, VbProject, parse_code_file, parse_frm};
+
+    fn compile_test_bas(code: &str) -> wb_compiler::ProgramBundle {
+        let proj = VbProject {
+            name: "TestProj".to_string(),
+            startup: "Sub Main".to_string(),
+            ..Default::default()
+        };
+        let cm = parse_code_file(code.as_bytes(), "Module1.bas", false).unwrap();
+        compile_project(&ProjectSources {
+            project: proj,
+            forms: Vec::new(),
+            modules: vec![("Module1.bas".to_string(), cm)],
+            classes: Vec::new(),
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn vb6_core_semantics_suite() {
+        let code = r#"
+Option Explicit
+Option Base 1
+
+Public Enum ColorChoice
+    ccRed = 10
+    ccBlue
+End Enum
+
+Private Type Vec2
+    X As Double
+    Y As Double
+End Type
+
+Public gTotal As Long
+
+Private Sub SwapVals(ByRef a As Long, ByRef b As Long)
+    Dim t As Long
+    t = a
+    a = b
+    b = t
+End Sub
+
+Public Sub Main()
+    Dim x As Long, y As Long
+    x = ccRed
+    y = ccBlue
+    SwapVals x, y
+    Debug.Print CStr(x) & "," & CStr(y)
+
+    Dim arr() As Long
+    ReDim arr(3)
+    arr(1) = 100
+    arr(2) = 200
+    ReDim Preserve arr(4)
+    arr(4) = 400
+    Debug.Print CStr(arr(1)) & ":" & CStr(arr(4))
+
+    Dim p As New Vec2
+    p.X = 3
+    p.Y = 4
+    Debug.Print CStr(p.X + p.Y)
+
+    Dim col As New Collection
+    col.Add "Alpha", "k1"
+    col.Add "Beta", "k2"
+    Dim item As Variant
+    Dim joined As String
+    For Each item In col
+        joined = joined & item
+    Next item
+    Debug.Print joined
+
+    ' Error handling + GoSub
+    On Error GoTo ErrTrap
+    Dim z As Long
+    z = 10 / 0
+    gTotal = 999
+    GoSub AddBonus
+    Debug.Print CStr(gTotal)
+    Exit Sub
+
+ErrTrap:
+    Debug.Print "ERR:" & CStr(Err.Number)
+    Resume Next
+
+AddBonus:
+    gTotal = gTotal + 1
+    Return
+End Sub
+"#;
+        let bundle = compile_test_bas(code);
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        assert_eq!(
+            host.debug_output,
+            vec!["11,10", "100:400", "7", "AlphaBeta", "ERR:11", "1000"]
+        );
+    }
+
+    #[test]
+    fn classes_and_properties_and_like_and_file_io() {
+        let cls_src = r#"
+VERSION 1.0 CLASS
+Attribute VB_Name = "Counter"
+Option Explicit
+Private mVal As Long
+
+Private Sub Class_Initialize()
+    mVal = 10
+End Sub
+
+Public Property Get Value() As Long
+    Value = mVal
+End Property
+
+Public Property Let Value(ByVal v As Long)
+    mVal = v
+End Property
+
+Public Sub Add(ByVal delta As Long)
+    mVal = mVal + delta
+End Sub
+"#;
+        let tmp_file = std::env::temp_dir().join("wb_test_io.txt");
+        let tmp_path_str = tmp_file.display().to_string();
+        let bas_src = format!(
+            r#"
+Option Explicit
+Public Sub Main()
+    Dim c As New Counter
+    c.Add 5
+    c.Value = c.Value * 2
+    Debug.Print CStr(c.Value)
+    Debug.Print CStr("Wolf2026" Like "Wolf####")
+
+    Dim f As Integer
+    f = FreeFile
+    Open "{tmp_path_str}" For Output As #f
+    Print #f, "LineOne"
+    Close #f
+
+    Dim lineText As String
+    f = FreeFile
+    Open "{tmp_path_str}" For Input As #f
+    Line Input #f, lineText
+    Close #f
+    Debug.Print lineText
+End Sub
+"#
+        );
+
+        let proj = VbProject {
+            startup: "Sub Main".to_string(),
+            ..Default::default()
+        };
+        let cls = parse_code_file(cls_src.as_bytes(), "Counter.cls", true).unwrap();
+        let bas = parse_code_file(bas_src.as_bytes(), "Main.bas", false).unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: proj,
+            forms: Vec::new(),
+            modules: vec![("Main.bas".to_string(), bas)],
+            classes: vec![("Counter.cls".to_string(), cls)],
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        let _ = std::fs::remove_file(&tmp_file);
+        assert_eq!(host.debug_output, vec!["30", "True", "LineOne"]);
+    }
+
+    #[test]
+    fn control_array_and_default_properties_and_immediate() {
+        let frm_src = r#"
+VERSION 5.00
+Begin VB.Form Form1
+   Caption         =   "Test"
+   Begin VB.TextBox txtOut
+      Text            =   "Init"
+   End
+   Begin VB.CommandButton cmdNum
+      Caption         =   "0"
+      Index           =   0
+   End
+   Begin VB.CommandButton cmdNum
+      Caption         =   "7"
+      Index           =   7
+   End
+End
+Attribute VB_Name = "Form1"
+Option Explicit
+Private Sub cmdNum_Click(Index As Integer)
+    txtOut = txtOut & CStr(Index)
+End Sub
+"#;
+        let form: FormDef = parse_frm(frm_src.as_bytes(), "Form1.frm").unwrap();
+        let proj = VbProject {
+            startup: "Form1".to_string(),
+            ..Default::default()
+        };
+        let bundle = compile_project(&ProjectSources {
+            project: proj,
+            forms: vec![("Form1.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        vm.fire_control_event("Form1", "cmdNum", Some(7), "Click", Vec::new(), &mut host)
+            .unwrap();
+        let form_rt = vm.form("Form1").unwrap();
+        let idx = form_rt.find_control_idx("txtOut", None).unwrap();
+        assert_eq!(form_rt.controls[idx].get_str("text"), "Init7");
+
+        let imm = compile_immediate_expr("Left$(\"WolfBasic\", 4) & CStr(6 * 7)").unwrap();
+        let res = vm.eval_immediate(&imm, &mut host).unwrap();
+        assert_eq!(res.to_vb_string(), "Wolf42");
+    }
+
+    #[test]
+    fn calculator_example_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let calc_vbp = manifest_dir.join("../../examples/calculator/Calculator.vbp");
+        let bundle = wb_compiler::compile_vbp_file(&calc_vbp).unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        // 7 + 5 = 12
+        vm.fire_control_event("frmCalc", "cmdDigit", Some(7), "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdOp", Some(0), "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdDigit", Some(5), "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdEquals", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+
+        let disp_idx = vm.form("frmCalc").unwrap().find_control_idx("txtDisplay", None).unwrap();
+        assert_eq!(vm.form("frmCalc").unwrap().controls[disp_idx].get_str("text"), "12");
+
+        // 8 / 0 = -> handled cleanly by On Error GoTo CalcErr -> "Error"
+        vm.fire_control_event("frmCalc", "cmdClear", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdDigit", Some(8), "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdOp", Some(3), "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdDigit", Some(0), "Click", Vec::new(), &mut host)
+            .unwrap();
+        vm.fire_control_event("frmCalc", "cmdEquals", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        assert_eq!(vm.form("frmCalc").unwrap().controls[disp_idx].get_str("text"), "Error");
+
+        // Hello World example also compiles & runs headlessly
+        let hello_vbp = manifest_dir.join("../../examples/hello_world/Hello.vbp");
+        let hello_bundle = wb_compiler::compile_vbp_file(&hello_vbp).unwrap();
+        let mut hvm = Vm::new(hello_bundle);
+        let mut hhost = HeadlessHost::new();
+        hvm.start(&mut hhost).unwrap();
+        hvm.fire_control_event("Form1", "cmdGreet", None, "Click", Vec::new(), &mut hhost)
+            .unwrap();
+        assert_eq!(hhost.debug_output, vec!["Welcome to Wolf Basic, Developer!"]);
+    }
+
+    #[test]
+    fn withevents_multicast_and_byref_cancel() {
+        let src_cls = parse_code_file(
+            br#"Attribute VB_Name = "clsSource"
+Option Explicit
+Public Event Ping(ByVal StepNum As Long, ByRef Cancel As Boolean)
+Public LastCancelled As Boolean
+
+Public Sub Fire(ByVal n As Long)
+    Dim bCancel As Boolean
+    bCancel = False
+    RaiseEvent Ping(n, bCancel)
+    LastCancelled = bCancel
+End Sub
+"#,
+            "clsSource.cls",
+            true,
+        )
+        .unwrap();
+
+        let listener_cls = parse_code_file(
+            br#"Attribute VB_Name = "clsListener"
+Option Explicit
+Public Tag As String
+Private WithEvents mSrc As clsSource
+
+Public Sub Hook(ByVal s As clsSource)
+    Set mSrc = s
+End Sub
+
+Public Sub Unhook()
+    Set mSrc = Nothing
+End Sub
+
+Private Sub mSrc_Ping(ByVal StepNum As Long, ByRef Cancel As Boolean)
+    Debug.Print Tag & ":" & CStr(StepNum)
+    If Tag = "L2" And StepNum = 2 Then
+        Cancel = True
+    End If
+End Sub
+"#,
+            "clsListener.cls",
+            true,
+        )
+        .unwrap();
+
+        let main_bas = parse_code_file(
+            br#"Attribute VB_Name = "modMain"
+Option Explicit
+Public Sub Main()
+    Dim s As New clsSource
+    Dim l1 As New clsListener
+    Dim l2 As New clsListener
+    l1.Tag = "L1"
+    l2.Tag = "L2"
+    l1.Hook s
+    l2.Hook s
+    s.Fire 1
+    Debug.Print "C1=" & CStr(s.LastCancelled)
+    s.Fire 2
+    Debug.Print "C2=" & CStr(s.LastCancelled)
+    l2.Unhook
+    s.Fire 2
+    Debug.Print "C3=" & CStr(s.LastCancelled)
+End Sub
+"#,
+            "modMain.bas",
+            false,
+        )
+        .unwrap();
+
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "Sub Main".to_string(),
+                ..Default::default()
+            },
+            forms: Vec::new(),
+            modules: vec![("modMain.bas".to_string(), main_bas)],
+            classes: vec![
+                ("clsSource.cls".to_string(), src_cls),
+                ("clsListener.cls".to_string(), listener_cls),
+            ],
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "L1:1",
+                "L2:1",
+                "C1=False",
+                "L1:2",
+                "L2:2",
+                "C2=True",
+                "L1:2",
+                "C3=False",
+            ]
+        );
+    }
+
+    #[test]
+    fn module_qualified_calls_and_class_terminate() {
+        let mod_a = parse_code_file(
+            br#"Attribute VB_Name = "modA"
+Option Explicit
+Public SharedVal As Long
+
+Public Function Tag() As String
+    Tag = "modA:" & CStr(SharedVal)
+End Function
+
+Private Sub RunLife()
+    Dim c As New clsLife
+    Debug.Print "in:" & c.NameTag
+End Sub
+
+Public Sub Main()
+    modA.SharedVal = 42
+    Debug.Print modA.Tag()
+    Debug.Print modB.Tag()
+    RunLife
+    Debug.Print "after"
+End Sub
+"#,
+            "modA.bas",
+            false,
+        )
+        .unwrap();
+
+        let mod_b = parse_code_file(
+            br#"Attribute VB_Name = "modB"
+Option Explicit
+Public Function Tag() As String
+    Tag = "modB"
+End Function
+"#,
+            "modB.bas",
+            false,
+        )
+        .unwrap();
+
+        let cls_life = parse_code_file(
+            br#"Attribute VB_Name = "clsLife"
+Option Explicit
+Public NameTag As String
+
+Private Sub Class_Initialize()
+    NameTag = "alive"
+    Debug.Print "init"
+End Sub
+
+Private Sub Class_Terminate()
+    Debug.Print "term"
+End Sub
+"#,
+            "clsLife.cls",
+            true,
+        )
+        .unwrap();
+
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "Sub Main".to_string(),
+                ..Default::default()
+            },
+            forms: Vec::new(),
+            modules: vec![
+                ("modA.bas".to_string(), mod_a),
+                ("modB.bas".to_string(), mod_b),
+            ],
+            classes: vec![("clsLife.cls".to_string(), cls_life)],
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        assert_eq!(
+            host.debug_output,
+            vec!["modA:42", "modB", "init", "in:alive", "term", "after"]
+        );
+    }
+
+    #[test]
+    fn form_lifecycle_and_query_unload_cancel() {
+        let frm_src = br#"VERSION 5.00
+Begin VB.Form frmLife
+   Caption = "Life"
+End
+Attribute VB_Name = "frmLife"
+Option Explicit
+Public AllowClose As Boolean
+
+Private Sub Form_Initialize()
+    Debug.Print "Initialize"
+End Sub
+
+Private Sub Form_Load()
+    AllowClose = False
+    Debug.Print "Load"
+End Sub
+
+Private Sub Form_Resize()
+    Debug.Print "Resize"
+End Sub
+
+Private Sub Form_Activate()
+    Debug.Print "Activate"
+End Sub
+
+Private Sub Form_Paint()
+    Debug.Print "Paint"
+End Sub
+
+Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+    Debug.Print "QueryUnload:" & CStr(UnloadMode)
+    If Not AllowClose Then
+        Cancel = 1
+    End If
+End Sub
+
+Private Sub Form_Unload(Cancel As Integer)
+    Debug.Print "Unload"
+End Sub
+
+Private Sub Form_Terminate()
+    Debug.Print "Terminate"
+End Sub
+"#;
+        let form = parse_frm(frm_src, "frmLife.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmLife".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmLife.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        assert!(!vm.unload_form_with_mode("frmLife", 0, &mut host).unwrap());
+        assert!(!vm.ended);
+        vm.form_mut("frmLife")
+            .unwrap()
+            .fields
+            .insert("allowclose".to_string(), Variant::Bool(true));
+        assert!(vm.unload_form_with_mode("frmLife", 0, &mut host).unwrap());
+        assert!(vm.ended);
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "Initialize",
+                "Load",
+                "Resize",
+                "Activate",
+                "Paint",
+                "QueryUnload:0",
+                "QueryUnload:0",
+                "Unload",
+                "Terminate",
+            ]
+        );
+    }
+
+    #[test]
+    fn keypress_keypreview_validate_focus_and_mouse() {
+        let frm_src = br#"VERSION 5.00
+Begin VB.Form frmInput
+   KeyPreview = -1 'True
+   Begin VB.TextBox txtA
+      Text = "invalid"
+   End
+   Begin VB.TextBox txtB
+      Text = "ok"
+   End
+   Begin VB.CommandButton cmdNoVal
+      CausesValidation = 0 'False
+      Caption = "Cancel"
+   End
+End
+Attribute VB_Name = "frmInput"
+Option Explicit
+
+Private Sub Form_KeyPress(KeyAscii As Integer)
+    Debug.Print "FormKey:" & CStr(KeyAscii)
+    If KeyAscii = 65 Then
+        KeyAscii = 0
+    End If
+End Sub
+
+Private Sub txtA_KeyPress(KeyAscii As Integer)
+    Debug.Print "TxtKey:" & CStr(KeyAscii)
+End Sub
+
+Private Sub txtA_Validate(Cancel As Boolean)
+    Debug.Print "Validate"
+    If txtA.Text = "invalid" Then
+        Cancel = True
+    End If
+End Sub
+
+Private Sub txtA_LostFocus()
+    Debug.Print "LostFocus"
+End Sub
+
+Private Sub cmdNoVal_GotFocus()
+    Debug.Print "GotFocusNoVal"
+End Sub
+
+Private Sub txtA_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    Debug.Print "Mouse:" & CStr(Button) & "," & CStr(Shift)
+End Sub
+"#;
+        let form = parse_frm(frm_src, "frmInput.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmInput".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmInput.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        let id_a = vm.form("frmInput").unwrap().controls[0].id;
+        let id_b = vm.form("frmInput").unwrap().controls[1].id;
+        let id_cmd = vm.form("frmInput").unwrap().controls[2].id;
+
+        assert!(vm.set_focus("frmInput", Some(id_a), &mut host).unwrap());
+        // Cancelled at form KeyPress
+        let rem_a = vm
+            .dispatch_key_press("frmInput", Some(("txtA", None)), 65, &mut host)
+            .unwrap();
+        assert_eq!(rem_a, 0);
+        // Propagated to control
+        let rem_b = vm
+            .dispatch_key_press("frmInput", Some(("txtA", None)), 66, &mut host)
+            .unwrap();
+        assert_eq!(rem_b, 66);
+
+        // Moving focus to txtB blocked by Validate(Cancel=True)
+        assert!(!vm.set_focus("frmInput", Some(id_b), &mut host).unwrap());
+        assert_eq!(vm.form("frmInput").unwrap().focused_control, Some(id_a));
+
+        // Moving focus to CausesValidation=False skips Validate
+        assert!(vm.set_focus("frmInput", Some(id_cmd), &mut host).unwrap());
+        assert_eq!(vm.form("frmInput").unwrap().focused_control, Some(id_cmd));
+
+        vm.fire_control_event(
+            "frmInput",
+            "txtA",
+            None,
+            "MouseDown",
+            vec![
+                Variant::Integer(1),
+                Variant::Integer(2),
+                Variant::Single(15.0),
+                Variant::Single(30.0),
+            ],
+            &mut host,
+        )
+        .unwrap();
+
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "FormKey:65",
+                "FormKey:66",
+                "TxtKey:66",
+                "Validate",
+                "LostFocus",
+                "GotFocusNoVal",
+                "Mouse:1,2",
+            ]
+        );
+    }
+
+    #[test]
+    fn inet_openurl_and_async_execute_loopback() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = std::thread::spawn(move || {
+            for _ in 0..2 {
+                if let Ok((mut sock, _)) = listener.accept() {
+                    let mut buf = [0u8; 1024];
+                    let _ = sock.read(&mut buf);
+                    let resp = concat!(
+                        "HTTP/1.1 200 OK\r\n",
+                        "Content-Type: text/plain\r\n",
+                        "X-Wolf: ok\r\n",
+                        "Content-Length: 11\r\n",
+                        "Connection: close\r\n\r\n",
+                        "Hello,Inet!"
+                    );
+                    let _ = sock.write_all(resp.as_bytes());
+                    let _ = sock.flush();
+                }
+            }
+        });
+
+        let frm_src = format!(
+            r#"VERSION 5.00
+Begin VB.Form frmInet
+   Begin InetCtlsObjects.Inet Inet1
+   End
+End
+Attribute VB_Name = "frmInet"
+Option Explicit
+Public LastState As Integer
+
+Private Sub Inet1_StateChanged(ByVal State As Integer)
+    LastState = State
+End Sub
+
+Public Sub TestSync()
+    Dim body As String
+    body = Inet1.OpenURL("http://{addr}/sync")
+    Debug.Print body & "|" & CStr(Inet1.ResponseCode) & "|" & Inet1.GetHeader("X-Wolf")
+End Sub
+
+Public Sub TestAsync()
+    Inet1.Execute "http://{addr}/async", "GET"
+End Sub
+"#
+        );
+
+        let form = parse_frm(frm_src.as_bytes(), "frmInet.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmInet".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmInet.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        vm.fire_form_event("frmInet", "Load", Vec::new(), &mut host).ok();
+        let pid_sync = vm
+            .bundle
+            .procs
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case("TestSync"))
+            .unwrap()
+            .id;
+        vm.run_proc(
+            pid_sync,
+            Vec::new(),
+            Some(ObjectRef::Form("frmInet".to_string())),
+            &mut host,
+        )
+        .unwrap();
+        assert_eq!(host.debug_output, vec!["Hello,Inet!|200|ok"]);
+
+        let pid_async = vm
+            .bundle
+            .procs
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case("TestAsync"))
+            .unwrap()
+            .id;
+        vm.run_proc(
+            pid_async,
+            Vec::new(),
+            Some(ObjectRef::Form("frmInet".to_string())),
+            &mut host,
+        )
+        .unwrap();
+
+        for _ in 0..200 {
+            vm.poll_async_controls(&mut host).unwrap();
+            let executing = vm.net.inets.values().any(|s| s.still_executing);
+            if !executing && vm.form("frmInet").unwrap().fields.get("laststate").and_then(|v| v.to_i64().ok()) == Some(12) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+
+        let last_state = vm
+            .form("frmInet")
+            .unwrap()
+            .fields
+            .get("laststate")
+            .and_then(|v| v.to_i64().ok());
+        assert_eq!(last_state, Some(12));
+        let imm = compile_immediate_expr("Inet1.GetChunk(64, 0)").unwrap();
+        let chunk = vm.eval_immediate(&imm, &mut host).unwrap();
+        assert_eq!(chunk.to_vb_string(), "Hello,Inet!");
+
+        let _ = srv.join();
+    }
+
+    #[test]
+    fn winsock_tcp_server_client_loopback() {
+        let frm_src = br#"VERSION 5.00
+Begin VB.Form frmSock
+   Begin MSWinsockLib.Winsock wsServer
+   End
+   Begin MSWinsockLib.Winsock wsClient
+   End
+End
+Attribute VB_Name = "frmSock"
+Option Explicit
+Public Received As String
+
+Private Sub Form_Load()
+    wsServer.LocalPort = 0
+    wsServer.Listen
+    wsClient.Connect "127.0.0.1", wsServer.LocalPort
+End Sub
+
+Private Sub wsServer_ConnectionRequest(ByVal requestID As Long)
+    wsServer.Accept requestID
+    wsClient.SendData "PING-WOLF"
+End Sub
+
+Private Sub wsServer_DataArrival(ByVal bytesTotal As Long)
+    Dim s As String
+    wsServer.GetData s
+    Received = s
+End Sub
+"#;
+        let form = parse_frm(frm_src, "frmSock.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmSock".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmSock.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        for _ in 0..100 {
+            vm.poll_async_controls(&mut host).unwrap();
+            let got = vm
+                .form("frmSock")
+                .unwrap()
+                .fields
+                .get("received")
+                .map(Variant::to_vb_string)
+                .unwrap_or_default();
+            if got == "PING-WOLF" {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let got = vm
+            .form("frmSock")
+            .unwrap()
+            .fields
+            .get("received")
+            .map(Variant::to_vb_string)
+            .unwrap_or_default();
+        assert_eq!(got, "PING-WOLF");
+    }
+
+    #[test]
+    fn datagrid_flexgrid_listview_treeview_tabstrip_statusbar_suite() {
+        let frm_src = br#"VERSION 5.00
+Begin VB.Form frmControls
+   Begin MSFlexGridLib.MSFlexGrid fg
+      Rows = 2
+      Cols = 2
+   End
+   Begin MSDataGridLib.DataGrid dg
+      Rows = 2
+      Cols = 2
+   End
+   Begin MSComctlLib.ListView lv
+   End
+   Begin MSComctlLib.TreeView tv
+   End
+   Begin MSComctlLib.TabStrip ts
+   End
+   Begin MSComctlLib.StatusBar sb
+   End
+   Begin MSComctlLib.ProgressBar pb
+   End
+   Begin MSComctlLib.Slider sld
+   End
+   Begin MSComDlg.CommonDialog cdl
+      CancelError = -1 'True
+   End
+End
+Attribute VB_Name = "frmControls"
+Option Explicit
+
+Private Sub Form_Load()
+    Dim itm As Object
+    Dim nRoot As Object
+    Dim nChild As Object
+
+    fg.TextMatrix(1, 0) = "A1"
+    fg.AddItem "R2A" & vbTab & "R2B"
+    fg.ColWidth(0) = 150
+    Debug.Print "FG:" & fg.TextMatrix(2, 1) & ":" & CStr(fg.ColWidth(0))
+
+    dg.Columns(0).Caption = "Name"
+    Debug.Print "DG:" & dg.Columns(0).Caption
+
+    lv.ColumnHeaders.Clear
+    lv.ColumnHeaders.Add , "c1", "Col1", 120
+    Set itm = lv.ListItems.Add(, "k1", "Item1")
+    itm.SubItems(1) = "Sub1"
+    Debug.Print "LV:" & lv.ListItems(1).Text & ":" & lv.ListItems(1).SubItems(1)
+
+    Set nRoot = tv.Nodes.Add(, , "r", "Root")
+    Set nChild = tv.Nodes.Add("r", 4, "ch", "Leaf")
+    Debug.Print "TV:" & nChild.FullPath & ":" & CStr(nRoot.Children)
+
+    ts.Tabs(2).Selected = True
+    sb.Panels(1).Text = "OK"
+    pb.Value = 55
+    sld.Value = 7
+    Debug.Print "UI:" & sb.Panels(1).Text & ":" & CStr(pb.Value) & ":" & CStr(sld.Value)
+
+    cdl.ShowOpen
+    Debug.Print "CDL:" & cdl.FileName
+
+    On Error Resume Next
+    cdl.ShowOpen
+    Debug.Print "ERR:" & CStr(Err.Number)
+End Sub
+"#;
+        let form = parse_frm(frm_src, "frmControls.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmControls".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmControls.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        host.common_dialog_reply = Some("/tmp/wolf_picked.txt".to_string());
+        // Override after first call via separate run? Wait: Form_Load calls ShowOpen twice with same reply unless tested!
+        vm.start(&mut host).unwrap();
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "FG:R2B:150",
+                "DG:Name",
+                "LV:Item1:Sub1",
+                "TV:Root\\Leaf:1",
+                "UI:OK:55:7",
+                "CDL:/tmp/wolf_picked.txt",
+                "ERR:0",
+            ]
+        );
+        // Verify CancelError = True raises 32755 when reply is None
+        host.common_dialog_reply = None;
+        let imm = compile_immediate_expr("cdl.ShowOpen").unwrap();
+        let err = vm.eval_immediate(&imm, &mut host).unwrap_err();
+        assert_eq!(err.number, 32755);
+    }
+
+    #[test]
+    fn events_demo_example_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let vbp = manifest_dir.join("../../examples/events_demo/EventsDemo.vbp");
+        let bundle = wb_compiler::compile_vbp_file(&vbp).unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        let lbl_idx = vm.form("frmDemo").unwrap().find_control_idx("lblStatus", None).unwrap();
+        assert_eq!(
+            vm.form("frmDemo").unwrap().controls[lbl_idx].get_str("caption"),
+            "EventsDemo: Count = 0"
+        );
+
+        for _ in 0..4 {
+            vm.fire_control_event("frmDemo", "cmdStep", None, "Click", Vec::new(), &mut host)
+                .unwrap();
+        }
+        assert_eq!(
+            vm.form("frmDemo").unwrap().controls[lbl_idx].get_str("caption"),
+            "Blocked at limit! Value=9"
+        );
+
+        let key_x = vm
+            .dispatch_key_press("frmDemo", Some(("txtInput", None)), 88, &mut host)
+            .unwrap();
+        assert_eq!(key_x, 0);
+        assert_eq!(
+            vm.form("frmDemo").unwrap().controls[lbl_idx].get_str("caption"),
+            "KeyPreview intercepted X"
+        );
+
+        let chk_idx = vm.form("frmDemo").unwrap().find_control_idx("chkLock", None).unwrap();
+        vm.form_mut("frmDemo").unwrap().controls[chk_idx]
+            .set_prop("value", Variant::Long(1))
+            .unwrap();
+        assert!(!vm.unload_form_with_mode("frmDemo", 0, &mut host).unwrap());
+        vm.form_mut("frmDemo").unwrap().controls[chk_idx]
+            .set_prop("value", Variant::Long(0))
+            .unwrap();
+        assert!(vm.unload_form_with_mode("frmDemo", 0, &mut host).unwrap());
+    }
+
+    #[test]
+    fn net_grid_demo_example_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let vbp = manifest_dir.join("../../examples/net_grid_demo/NetGridDemo.vbp");
+        let bundle = wb_compiler::compile_vbp_file(&vbp).unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        host.common_dialog_reply = Some("/tmp/netgrid.log".to_string());
+        vm.start(&mut host).unwrap();
+
+        let form = vm.form("frmMain").unwrap();
+        let fg_idx = form.find_control_idx("fgData", None).unwrap();
+        assert_eq!(form.controls[fg_idx].grid.get_cell(1, 0), "London");
+        let dg_idx = form.find_control_idx("dgEdit", None).unwrap();
+        assert_eq!(form.controls[dg_idx].grid.get_cell(1, 2), "Relay");
+        let lv_idx = form.find_control_idx("lvItems", None).unwrap();
+        assert_eq!(form.controls[lv_idx].list_view.items.len(), 2);
+
+        let imm = compile_immediate_expr("tvNodes.Nodes(3).FullPath").unwrap();
+        let path = vm.eval_immediate(&imm, &mut host).unwrap();
+        assert_eq!(path.to_vb_string(), "Wolf Grid\\Region West\\Node 01");
+
+        vm.fire_control_event("frmMain", "cmdBrowse", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        let sb_idx = vm
+            .form("frmMain")
+            .unwrap()
+            .find_control_idx("sbBar", None)
+            .unwrap();
+        assert_eq!(
+            vm.form("frmMain").unwrap().controls[sb_idx].status_panels[0].text,
+            "/tmp/netgrid.log"
+        );
+    }
+
+    #[test]
+    fn data_control_sqlite_crud_and_two_way_binding() {
+        let db_path = std::env::temp_dir().join(format!("wb_sqlite_test_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db_path);
+        let db_str = db_path.display().to_string();
+
+        let frm_src = format!(
+            r#"VERSION 5.00
+Begin VB.Form frmSqlite
+   Caption = "SQLite Test"
+   Begin VB.TextBox txtName
+      DataSource = "dat1"
+      DataField = "name"
+   End
+   Begin VB.Label lblEmail
+      DataSource = "dat1"
+      DataField = "email"
+   End
+   Begin VB.CheckBox chkActive
+      DataSource = "dat1"
+      DataField = "active"
+   End
+   Begin MSDataGridLib.DataGrid dgItems
+      DataSource = "dat1"
+      AllowUpdate = -1 'True
+   End
+   Begin VB.Data dat1
+      Caption = "Items"
+      DatabaseName = "{db_str}"
+   End
+End
+Option Explicit
+
+Private Sub Form_Load()
+    dat1.ExecuteSql "CREATE TABLE people (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, active INTEGER)"
+    dat1.ExecuteSql "INSERT INTO people (name, email, active) VALUES ('Alice', 'a@wolf.test', 1)"
+    dat1.ExecuteSql "INSERT INTO people (name, email, active) VALUES ('Bob', 'b@wolf.test', 0)"
+    dat1.RecordSource = "people"
+    dat1.Refresh
+    Debug.Print "INIT:" & txtName.Text & ":" & lblEmail.Caption & ":" & CStr(chkActive.Value) & ":" & CStr(dat1.Recordset.RecordCount)
+    dat1.Recordset.MoveNext
+    Debug.Print "NEXT:" & dat1.Recordset!name & ":" & CStr(chkActive.Value)
+    dat1.Recordset!name = "Bobby"
+    dat1.Recordset.Update
+    dat1.Recordset.AddNew
+    txtName.Text = "Carol"
+    dat1.Recordset!email = "c@wolf.test"
+    chkActive.Value = 1
+    dat1.UpdateRecord
+    Debug.Print "AFTER_ADD:" & CStr(dat1.Recordset.RecordCount)
+    dat1.Recordset.MoveFirst
+    dat1.Recordset.Delete
+    Debug.Print "AFTER_DEL:" & CStr(dat1.Recordset.RecordCount) & ":" & txtName.Text
+End Sub
+
+Private Sub dat1_Reposition()
+    If Not dat1.Recordset.EOF And Not dat1.Recordset.BOF Then
+        Debug.Print "REPO:" & CStr(dat1.Recordset.AbsolutePosition)
+    End If
+End Sub
+"#
+        );
+
+        let form = parse_frm(frm_src.as_bytes(), "frmSqlite.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmSqlite".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmSqlite.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        assert!(host.debug_output.contains(&"INIT:Alice:a@wolf.test:1:2".to_string()));
+        assert!(host.debug_output.contains(&"NEXT:Bob:0".to_string()));
+        assert!(host.debug_output.contains(&"AFTER_ADD:3".to_string()));
+        assert!(host.debug_output.contains(&"AFTER_DEL:2:Bobby".to_string()));
+
+        let dg_idx = vm.form("frmSqlite").unwrap().find_control_idx("dgItems", None).unwrap();
+        assert_eq!(vm.form("frmSqlite").unwrap().controls[dg_idx].grid.rows, 3);
+        assert_eq!(
+            vm.form("frmSqlite").unwrap().controls[dg_idx].grid.get_cell(1, 1),
+            "Bobby"
+        );
+
+        // Verify persistence on disk by reloading SQLite file in a second VM
+        let frm_reload = format!(
+            r#"VERSION 5.00
+Begin VB.Form frmCheck
+   Begin VB.TextBox txtName
+      DataSource = "dat1"
+      DataField = "name"
+   End
+   Begin VB.Data dat1
+      DatabaseName = "{db_str}"
+      RecordSource = "people"
+   End
+End
+Option Explicit
+Private Sub Form_Load()
+    Debug.Print "RELOAD:" & CStr(dat1.Recordset.RecordCount) & ":" & txtName.Text
+    dat1.Recordset.FindFirst "name = 'Carol'"
+    Debug.Print "FOUND:" & CStr(dat1.Recordset.NoMatch) & ":" & txtName.Text
+End Sub
+"#
+        );
+        let form2 = parse_frm(frm_reload.as_bytes(), "frmCheck.frm").unwrap();
+        let bundle2 = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmCheck".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmCheck.frm".to_string(), form2)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+        let mut vm2 = Vm::new(bundle2);
+        let mut host2 = HeadlessHost::new();
+        vm2.start(&mut host2).unwrap();
+        assert!(host2.debug_output.contains(&"RELOAD:2:Bobby".to_string()));
+        assert!(host2.debug_output.contains(&"FOUND:False:Carol".to_string()));
+
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[test]
+    fn data_control_rest_api_crud_and_binding_loopback() {
+        use std::io::{Read, Write};
+        use std::sync::{Arc, Mutex};
+
+        let items = Arc::new(Mutex::new(vec![
+            serde_json::json!({"id": 1, "name": "Alpha", "qty": 10}),
+            serde_json::json!({"id": 2, "name": "Beta", "qty": 20}),
+        ]));
+        let saw_auth = Arc::new(Mutex::new(false));
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_srv = Arc::clone(&stop);
+        let items_srv = Arc::clone(&items);
+        let auth_srv = Arc::clone(&saw_auth);
+
+        let srv = std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            while !stop_srv.load(std::sync::atomic::Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
+                        let mut buf = [0u8; 8192];
+                        let n = stream.read(&mut buf).unwrap_or(0);
+                        if n == 0 {
+                            continue;
+                        }
+                        let req = String::from_utf8_lossy(&buf[..n]);
+                        let mut parts = req.split("\r\n\r\n");
+                        let head = parts.next().unwrap_or("");
+                        let body_str = parts.next().unwrap_or("");
+                        if head.to_ascii_lowercase().contains("x-wolf-key: secret123") {
+                            *auth_srv.lock().unwrap() = true;
+                        }
+                        let first_line = head.lines().next().unwrap_or("");
+                        let mut fl = first_line.split_whitespace();
+                        let method = fl.next().unwrap_or("GET");
+                        let path = fl.next().unwrap_or("/");
+
+                        let (status, resp_body) = match (method, path) {
+                            ("GET", "/items") => {
+                                let guard = items_srv.lock().unwrap();
+                                let payload = serde_json::json!({"data": {"items": *guard}});
+                                ("200 OK", payload.to_string())
+                            }
+                            ("POST", "/items") => {
+                                let mut obj: serde_json::Value =
+                                    serde_json::from_str(body_str.trim()).unwrap_or(serde_json::json!({}));
+                                let mut guard = items_srv.lock().unwrap();
+                                let next_id = guard
+                                    .iter()
+                                    .filter_map(|v| v.get("id").and_then(|x| x.as_i64()))
+                                    .max()
+                                    .unwrap_or(0)
+                                    + 1;
+                                if let Some(map) = obj.as_object_mut() {
+                                    map.insert("id".to_string(), serde_json::json!(next_id));
+                                }
+                                guard.push(obj.clone());
+                                ("201 Created", obj.to_string())
+                            }
+                            ("PUT", p) if p.starts_with("/items/") => {
+                                let id: i64 = p.trim_start_matches("/items/").parse().unwrap_or(0);
+                                let patch: serde_json::Value =
+                                    serde_json::from_str(body_str.trim()).unwrap_or(serde_json::json!({}));
+                                let mut guard = items_srv.lock().unwrap();
+                                if let Some(slot) = guard
+                                    .iter_mut()
+                                    .find(|v| v.get("id").and_then(|x| x.as_i64()) == Some(id))
+                                    && let (Some(dst), Some(src)) =
+                                        (slot.as_object_mut(), patch.as_object())
+                                {
+                                    for (k, v) in src {
+                                        dst.insert(k.clone(), v.clone());
+                                    }
+                                    ("200 OK", serde_json::Value::Object(dst.clone()).to_string())
+                                } else {
+                                    ("404 Not Found", "{}".to_string())
+                                }
+                            }
+                            ("DELETE", p) if p.starts_with("/items/") => {
+                                let id: i64 = p.trim_start_matches("/items/").parse().unwrap_or(0);
+                                let mut guard = items_srv.lock().unwrap();
+                                guard.retain(|v| v.get("id").and_then(|x| x.as_i64()) != Some(id));
+                                ("200 OK", "{}".to_string())
+                            }
+                            _ => ("404 Not Found", "{}".to_string()),
+                        };
+
+                        let resp = format!(
+                            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                            resp_body.len()
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                    }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        let url = format!("http://{addr}/items");
+        let frm_src = format!(
+            r#"VERSION 5.00
+Begin VB.Form frmRest
+   Begin VB.TextBox txtName
+      DataSource = "datApi"
+      DataField = "name"
+   End
+   Begin VB.Data datApi
+      Connect = "{url}"
+      RecordSource = "data.items"
+      Headers = "X-Wolf-Key: secret123"
+   End
+End
+Option Explicit
+Private Sub Form_Load()
+    Debug.Print "GET:" & CStr(datApi.Recordset.RecordCount) & ":" & txtName.Text
+    txtName.Text = "AlphaUpdated"
+    datApi.UpdateRecord
+    datApi.Recordset.AddNew
+    txtName.Text = "Gamma"
+    datApi.Recordset.Update
+    datApi.Recordset.MoveFirst
+    datApi.Recordset.MoveNext
+    datApi.Recordset.Delete
+    datApi.Refresh
+    Debug.Print "FINAL:" & CStr(datApi.Recordset.RecordCount) & ":" & txtName.Text
+End Sub
+"#
+        );
+
+        let form = parse_frm(frm_src.as_bytes(), "frmRest.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmRest".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmRest.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = srv.join();
+
+        assert!(*saw_auth.lock().unwrap(), "custom header should be sent");
+        assert_eq!(
+            host.debug_output,
+            vec!["GET:2:Alpha", "FINAL:2:AlphaUpdated"]
+        );
+    }
+
+    #[test]
+    fn data_control_mariadb_opts_and_loopback() {
+        let url_opts =
+            data::parse_mariadb_opts("mariadb://wolf:pw@127.0.0.1:3307/appdb", "", "");
+        assert!(url_opts.is_ok(), "mariadb:// URL should parse");
+
+        let mysql_opts =
+            data::parse_mariadb_opts("mysql://wolf:pw@127.0.0.1/appdb", "", "");
+        assert!(mysql_opts.is_ok(), "mysql:// URL should parse");
+
+        let semi_opts = data::parse_mariadb_opts(
+            "Server=127.0.0.1;Port=3306;Database=appdb;",
+            "wolf",
+            "pw",
+        );
+        assert!(semi_opts.is_ok(), "semicolon MariaDB DSN should parse");
+
+        let bad_port =
+            data::parse_mariadb_opts("Server=127.0.0.1;Port=notaport;Database=appdb", "u", "p");
+        assert!(bad_port.is_err(), "invalid MariaDB port must return Err");
+
+        assert!(matches!(data::mysql_val_to_variant(None), Variant::Null));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::NULL)),
+            Variant::Null
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::Int(-42))),
+            Variant::Long(-42)
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::UInt(99))),
+            Variant::Long(99)
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::Bytes(b"MariaDB".to_vec()))),
+            Variant::String(ref s) if s == "MariaDB"
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::Float(1.5))),
+            Variant::Single(v) if (v - 1.5).abs() < 1e-6
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::Double(3.25))),
+            Variant::Double(v) if (v - 3.25).abs() < 1e-9
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::Date(2026, 12, 11, 9, 5, 3, 0))),
+            Variant::String(ref s) if s == "2026-12-11 09:05:03"
+        ));
+        assert!(matches!(
+            data::mysql_val_to_variant(Some(mysql::Value::Time(false, 1, 2, 3, 4, 0))),
+            Variant::String(ref s) if s == "26:03:04"
+        ));
+
+        // Verify Refresh against a closed loopback port fails cleanly without probing outside hosts
+        let ephemeral = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = ephemeral.local_addr().unwrap().port();
+        drop(ephemeral);
+
+        let frm_src = format!(
+            r#"VERSION 5.00
+Begin VB.Form frmMaria
+   Begin VB.Data datMaria
+      Connect = "mariadb://testuser:testpass@127.0.0.1:{closed_port}/testdb"
+   End
+End
+Option Explicit
+Private Sub Form_Load()
+    On Error Resume Next
+    datMaria.RecordSource = "contacts"
+    datMaria.Refresh
+    Debug.Print "ERR:" & CStr(Err.Number <> 0)
+End Sub
+"#
+        );
+        let form = parse_frm(frm_src.as_bytes(), "frmMaria.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmMaria".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmMaria.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        assert_eq!(host.debug_output, vec!["ERR:True"]);
+    }
+
+    #[test]
+    fn data_control_json_and_csv_files() {
+        let json_path =
+            std::env::temp_dir().join(format!("wb_data_test_{}.json", std::process::id()));
+        let csv_path =
+            std::env::temp_dir().join(format!("wb_data_test_{}.csv", std::process::id()));
+        std::fs::write(
+            &json_path,
+            r#"[{"id":1,"title":"First"},{"id":2,"title":"Second"}]"#,
+        )
+        .unwrap();
+        std::fs::write(&csv_path, "id,city\n1,Watford\n2,London\n").unwrap();
+
+        let json_str = json_path.display().to_string();
+        let csv_str = csv_path.display().to_string();
+        let frm_src = format!(
+            r#"VERSION 5.00
+Begin VB.Form frmFiles
+   Begin VB.TextBox txtTitle
+      DataSource = "datJson"
+      DataField = "title"
+   End
+   Begin VB.TextBox txtCity
+      DataSource = "datCsv"
+      DataField = "city"
+   End
+   Begin VB.Data datJson
+      DatabaseName = "{json_str}"
+   End
+   Begin VB.Data datCsv
+      DatabaseName = "{csv_str}"
+   End
+End
+Option Explicit
+Private Sub Form_Load()
+    Debug.Print "JSON0:" & txtTitle.Text
+    txtTitle.Text = "FirstEdited"
+    datJson.UpdateRecord
+    datJson.Recordset.AddNew
+    txtTitle.Text = "Third"
+    datJson.Recordset.Update
+    datJson.Refresh
+    Debug.Print "JSON_CNT:" & CStr(datJson.Recordset.RecordCount)
+    Debug.Print "CSV0:" & txtCity.Text
+    datCsv.Recordset.MoveNext
+    Debug.Print "CSV1:" & txtCity.Text
+    txtCity.Text = "Oxford"
+    datCsv.UpdateRecord
+End Sub
+"#
+        );
+
+        let form = parse_frm(frm_src.as_bytes(), "frmFiles.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmFiles".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmFiles.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "JSON0:First",
+                "JSON_CNT:3",
+                "CSV0:Watford",
+                "CSV1:London",
+            ]
+        );
+        let saved_json = std::fs::read_to_string(&json_path).unwrap();
+        assert!(saved_json.contains("FirstEdited"));
+        assert!(saved_json.contains("Third"));
+        let saved_csv = std::fs::read_to_string(&csv_path).unwrap();
+        assert!(saved_csv.contains("Oxford"));
+
+        let _ = std::fs::remove_file(&json_path);
+        let _ = std::fs::remove_file(&csv_path);
+    }
+
+    #[test]
+    fn data_binding_demo_example_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let vbp = manifest_dir.join("../../examples/data_binding_demo/DataDemo.vbp");
+        let bundle = wb_compiler::compile_vbp_file(&vbp).unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        let form = vm.form("frmData").unwrap();
+        let name_idx = form.find_control_idx("txtName", None).unwrap();
+        let chk_idx = form.find_control_idx("chkActive", None).unwrap();
+        let dg_idx = form.find_control_idx("dgContacts", None).unwrap();
+        assert_eq!(form.controls[name_idx].get_str("text"), "Alice Wolf");
+        assert!(form.controls[chk_idx].get_bool("value", false));
+        assert_eq!(form.controls[dg_idx].grid.rows, 3);
+
+        vm.fire_control_event("frmData", "cmdAdd", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        let lbl_idx = vm.form("frmData").unwrap().find_control_idx("lblStatus", None).unwrap();
+        assert_eq!(
+            vm.form("frmData").unwrap().controls[lbl_idx].get_str("caption"),
+            "Added record. Count = 3"
+        );
+
+        let imm = compile_immediate_expr("datContacts.Recordset.MoveFirst").unwrap();
+        let _ = vm.eval_immediate(&imm, &mut host).unwrap();
+        let name_id = {
+            let f = vm.form_mut("frmData").unwrap();
+            f.controls[name_idx]
+                .set_prop("text", Variant::String("Alice Updated".to_string()))
+                .unwrap();
+            f.controls[name_idx].id
+        };
+        vm.dirty_bound_controls.insert(("frmdata".to_string(), name_id));
+        vm.fire_control_event("frmData", "cmdSave", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        assert_eq!(
+            vm.form("frmData").unwrap().controls[dg_idx].grid.get_cell(1, 1),
+            "Alice Updated"
+        );
+
+        vm.fire_control_event("frmData", "cmdDelete", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        assert_eq!(
+            vm.form("frmData").unwrap().controls[lbl_idx].get_str("caption"),
+            "Deleted. Count = 2"
+        );
+    }
+}

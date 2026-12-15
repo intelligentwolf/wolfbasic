@@ -1,0 +1,1005 @@
+use crate::code_editor::CodeEditorState;
+use crate::designer::{DesignerAction, DesignerSelection, FormDesignerState};
+use crate::help::{COPYRIGHT_HOLDER, HelpWindowState};
+use crate::immediate::{BottomDockState, BottomTab, IdeDiagnostic};
+use crate::project::{ActiveItem, IdeProject, find_withevents_vars};
+use crate::properties::PropertiesPanelState;
+use egui::{Color32, CornerRadius, Key, Stroke, Vec2};
+use std::path::PathBuf;
+use wb_compiler::compile_project;
+use wb_runtime::bundle_io::pack_executable;
+use wb_ui::{RuntimeSession, ThemeMode, ToolKind, WolfTheme, apply_theme, paint_tool_icon};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CenterMode {
+    Designer,
+    Code,
+}
+
+#[derive(Debug, Clone)]
+enum PendingDelete {
+    Form(usize, String),
+    Module(usize, String),
+    Class(usize, String),
+}
+
+pub struct WolfBasicIdeApp {
+    project: IdeProject,
+    center_mode: CenterMode,
+    designer: FormDesignerState,
+    code_editor: CodeEditorState,
+    properties: PropertiesPanelState,
+    bottom_dock: BottomDockState,
+    running: Option<RuntimeSession>,
+    theme_mode: ThemeMode,
+    theme: WolfTheme,
+    applied_theme: bool,
+    status_message: String,
+    persistent_error: Option<String>,
+    pending_delete: Option<PendingDelete>,
+    help: HelpWindowState,
+    show_project_props: bool,
+    show_exit_prompt: bool,
+    allow_close: bool,
+}
+
+impl WolfBasicIdeApp {
+    pub fn new(initial_vbp: Option<PathBuf>) -> Self {
+        let mut status_message = "Ready — Wolf Basic Studio".to_string();
+        let mut persistent_error = None;
+        let project = if let Some(path) = initial_vbp {
+            match IdeProject::open_vbp(&path) {
+                Ok(p) => {
+                    status_message = format!("Opened {}", path.display());
+                    p
+                }
+                Err(e) => {
+                    persistent_error = Some(e);
+                    IdeProject::new_starter()
+                }
+            }
+        } else {
+            IdeProject::new_starter()
+        };
+
+        Self {
+            project,
+            center_mode: CenterMode::Designer,
+            designer: FormDesignerState::default(),
+            code_editor: CodeEditorState::default(),
+            properties: PropertiesPanelState::default(),
+            bottom_dock: BottomDockState::default(),
+            running: None,
+            theme_mode: ThemeMode::ForgeLight,
+            theme: WolfTheme::from_mode(ThemeMode::ForgeLight),
+            applied_theme: false,
+            status_message,
+            persistent_error,
+            pending_delete: None,
+            help: HelpWindowState::default(),
+            show_project_props: false,
+            show_exit_prompt: false,
+            allow_close: false,
+        }
+    }
+
+    fn add_existing_file_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Wolf Basic Files", &["frm", "bas", "cls"])
+            .pick_file()
+        {
+            match self.project.add_existing_file(&path) {
+                Ok(active) => {
+                    self.persistent_error = None;
+                    self.center_mode = match active {
+                        ActiveItem::Form(_) => CenterMode::Designer,
+                        ActiveItem::Module(_) | ActiveItem::Class(_) => CenterMode::Code,
+                    };
+                    self.status_message = format!("Added {}", path.display());
+                }
+                Err(e) => self.persistent_error = Some(e),
+            }
+        }
+    }
+
+    fn run_project(&mut self) {
+        self.bottom_dock.diagnostics.clear();
+        self.persistent_error = None;
+        let sources = self.project.to_sources();
+        match compile_project(&sources) {
+            Ok(bundle) => {
+                let session = RuntimeSession::start(bundle);
+                if let Some(ref err) = session.error_banner {
+                    self.persistent_error = Some(err.clone());
+                }
+                self.running = Some(session);
+                self.status_message = "Running project (F5)".to_string();
+            }
+            Err(e) => {
+                self.bottom_dock.diagnostics.push(IdeDiagnostic {
+                    file: e.span.file.clone(),
+                    line: e.span.line,
+                    message: e.message.clone(),
+                });
+                self.bottom_dock.tab = BottomTab::Errors;
+                self.persistent_error = Some(format!("Compile error: {e}"));
+                self.status_message = "Build failed".to_string();
+            }
+        }
+    }
+
+    fn stop_project(&mut self) {
+        if let Some(sess) = self.running.take() {
+            for line in sess.host.debug_log {
+                self.bottom_dock.immediate_log.push(line);
+            }
+            self.status_message = "Execution stopped".to_string();
+        }
+    }
+
+    fn open_project_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("VB6 / Wolf Basic Project", &["vbp"])
+            .pick_file()
+        {
+            match IdeProject::open_vbp(&path) {
+                Ok(p) => {
+                    self.project = p;
+                    self.running = None;
+                    self.designer.selection = DesignerSelection::Form;
+                    self.persistent_error = None;
+                    self.status_message = format!("Opened {}", path.display());
+                }
+                Err(e) => {
+                    self.persistent_error = Some(e);
+                }
+            }
+        }
+    }
+
+    fn save_project_dialog(&mut self) -> bool {
+        let dir = if let Some(existing) = self.project.root_dir.clone() {
+            Some(existing)
+        } else {
+            rfd::FileDialog::new().pick_folder()
+        };
+        if let Some(d) = dir {
+            match self.project.save_to_dir(&d) {
+                Ok(()) => {
+                    self.persistent_error = None;
+                    self.status_message = format!("Saved project to {}", d.display());
+                    return true;
+                }
+                Err(e) => self.persistent_error = Some(e),
+            }
+        }
+        false
+    }
+
+    fn save_project_as_dialog(&mut self) -> bool {
+        if let Some(d) = rfd::FileDialog::new().pick_folder() {
+            self.project.vbp_path = None;
+            match self.project.save_to_dir(&d) {
+                Ok(()) => {
+                    self.persistent_error = None;
+                    self.status_message = format!("Saved project to {}", d.display());
+                    return true;
+                }
+                Err(e) => self.persistent_error = Some(e),
+            }
+        }
+        false
+    }
+
+    fn request_exit(&mut self, ctx: &egui::Context) {
+        if self.project.is_dirty() {
+            self.show_exit_prompt = true;
+        } else {
+            self.allow_close = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    fn make_executable_dialog(&mut self) {
+        let sources = self.project.to_sources();
+        let bundle = match compile_project(&sources) {
+            Ok(b) => b,
+            Err(e) => {
+                self.bottom_dock.diagnostics.push(IdeDiagnostic {
+                    file: e.span.file.clone(),
+                    line: e.span.line,
+                    message: e.message.clone(),
+                });
+                self.bottom_dock.tab = BottomTab::Errors;
+                self.persistent_error = Some(format!("Compile error: {e}"));
+                return;
+            }
+        };
+
+        let default_name = if cfg!(windows) {
+            format!("{}.exe", self.project.project.name)
+        } else {
+            self.project.project.name.clone()
+        };
+        let Some(dest) = rfd::FileDialog::new()
+            .set_file_name(&default_name)
+            .save_file()
+        else {
+            return;
+        };
+
+        let exe_name = if cfg!(windows) { "wb-stub.exe" } else { "wb-stub" };
+        let stub = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join(exe_name)))
+            .filter(|p| p.exists())
+            .unwrap_or_else(|| PathBuf::from("target/debug").join(exe_name));
+
+        if !stub.exists() {
+            self.persistent_error = Some(format!(
+                "Could not locate `{}` runtime stub. Run `cargo build -p wb-stub` first.",
+                stub.display()
+            ));
+            return;
+        }
+
+        match pack_executable(&stub, &bundle, &dest) {
+            Ok(()) => {
+                self.persistent_error = None;
+                self.status_message = format!("Built executable: {}", dest.display());
+            }
+            Err(e) => {
+                self.persistent_error = Some(format!("Failed to build executable: {e}"));
+            }
+        }
+    }
+}
+
+impl eframe::App for WolfBasicIdeApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if !self.applied_theme {
+            self.theme = apply_theme(ui.ctx(), self.theme_mode);
+            self.applied_theme = true;
+        }
+
+        // Intercept window close button if unsaved changes exist
+        if ui.ctx().input(|i| i.viewport().close_requested()) && !self.allow_close && self.project.is_dirty() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.show_exit_prompt = true;
+        }
+
+        // Keyboard shortcuts: F1 Help, F5 Run, Shift+F5 Stop, Ctrl+S Save, Ctrl+Z Undo, Ctrl+Y Redo
+        if ui.input(|i| i.modifiers.ctrl && i.key_pressed(Key::S)) {
+            self.save_project_dialog();
+        }
+        if ui.input(|i| i.key_pressed(Key::F1)) {
+            self.help.show_help = !self.help.show_help;
+        }
+        if ui.input(|i| i.key_pressed(Key::F5) && i.modifiers.shift) {
+            self.stop_project();
+        } else if ui.input(|i| i.key_pressed(Key::F5)) {
+            self.run_project();
+        }
+        if ui.input(|i| i.modifiers.ctrl && i.key_pressed(Key::Z)) && !ui.ctx().egui_wants_keyboard_input() {
+            let _ = self.project.undo();
+        }
+        if ui.input(|i| i.modifiers.ctrl && i.key_pressed(Key::Y)) && !ui.ctx().egui_wants_keyboard_input() {
+            let _ = self.project.redo();
+        }
+
+        // Top Menu Bar + Action Toolbar
+        egui::Panel::top("ide_top_bar").show(ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button("File", |ui| {
+                    if ui.button("New Project").clicked() {
+                        self.project = IdeProject::new_starter();
+                        self.running = None;
+                        self.designer.selection = DesignerSelection::Form;
+                        ui.close();
+                    }
+                    if ui.button("Open Project (.vbp)...").clicked() {
+                        self.open_project_dialog();
+                        ui.close();
+                    }
+                    if ui.button("Save Project (Ctrl+S)").clicked() {
+                        self.save_project_dialog();
+                        ui.close();
+                    }
+                    if ui.button("Save Project As...").clicked() {
+                        self.save_project_as_dialog();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Make Executable...").clicked() {
+                        self.make_executable_dialog();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Exit").clicked() {
+                        self.request_exit(ui.ctx());
+                        ui.close();
+                    }
+                });
+                ui.menu_button("Edit", |ui| {
+                    if ui.button("Undo Form Edit (Ctrl+Z)").clicked() {
+                        let _ = self.project.undo();
+                        ui.close();
+                    }
+                    if ui.button("Redo Form Edit (Ctrl+Y)").clicked() {
+                        let _ = self.project.redo();
+                        ui.close();
+                    }
+                });
+                ui.menu_button("View", |ui| {
+                    if ui.button("Form Designer").clicked() {
+                        self.center_mode = CenterMode::Designer;
+                        ui.close();
+                    }
+                    if ui.button("Code Editor").clicked() {
+                        self.center_mode = CenterMode::Code;
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui
+                        .checkbox(&mut self.designer.snap_to_grid, "Snap to 8px Grid")
+                        .changed()
+                    {
+                        ui.close();
+                    }
+                    let next_mode = match self.theme_mode {
+                        ThemeMode::ForgeLight => ("Switch to Forge Dark", ThemeMode::ForgeDark),
+                        ThemeMode::ForgeDark => ("Switch to Forge Light", ThemeMode::ForgeLight),
+                    };
+                    if ui.button(next_mode.0).clicked() {
+                        self.theme_mode = next_mode.1;
+                        self.theme = apply_theme(ui.ctx(), self.theme_mode);
+                        ui.close();
+                    }
+                });
+                ui.menu_button("Project", |ui| {
+                    if ui.button("Add Form").clicked() {
+                        self.project.add_form();
+                        self.center_mode = CenterMode::Designer;
+                        ui.close();
+                    }
+                    if ui.button("Add Module").clicked() {
+                        self.project.add_module();
+                        self.center_mode = CenterMode::Code;
+                        ui.close();
+                    }
+                    if ui.button("Add Class Module").clicked() {
+                        self.project.add_class();
+                        self.center_mode = CenterMode::Code;
+                        ui.close();
+                    }
+                    if ui.button("Add Existing File...").clicked() {
+                        self.add_existing_file_dialog();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Project Properties...").clicked() {
+                        self.show_project_props = true;
+                        ui.close();
+                    }
+                });
+                ui.menu_button("Run", |ui| {
+                    if ui.button("Start (F5)").clicked() {
+                        self.run_project();
+                        ui.close();
+                    }
+                    if ui.button("Stop (Shift+F5)").clicked() {
+                        self.stop_project();
+                        ui.close();
+                    }
+                });
+                ui.menu_button("Help", |ui| {
+                    if ui.button("Wolf Basic Help (F1)").clicked() {
+                        self.help.show_help = true;
+                        ui.close();
+                    }
+                    if ui.button("About Wolf Basic Studio...").clicked() {
+                        self.help.show_about = true;
+                        ui.close();
+                    }
+                });
+            });
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.strong("Wolf Basic Studio");
+                ui.separator();
+                if ui.button("Open").clicked() {
+                    self.open_project_dialog();
+                }
+                if ui.button("Save").clicked() {
+                    self.save_project_dialog();
+                }
+                ui.separator();
+                let run_btn = egui::Button::new(
+                    egui::RichText::new("Run (F5)").color(Color32::WHITE).strong(),
+                )
+                .fill(self.theme.brand_accent);
+                if ui.add(run_btn).clicked() {
+                    self.run_project();
+                }
+                if ui
+                    .add_enabled(self.running.is_some(), egui::Button::new("Stop"))
+                    .clicked()
+                {
+                    self.stop_project();
+                }
+                if ui.button("Make Exe").clicked() {
+                    self.make_executable_dialog();
+                }
+                ui.separator();
+                ui.selectable_value(&mut self.center_mode, CenterMode::Designer, "Form");
+                ui.selectable_value(&mut self.center_mode, CenterMode::Code, "Code");
+                ui.separator();
+                ui.checkbox(&mut self.designer.snap_to_grid, "Grid Snap");
+                let theme_lbl = match self.theme_mode {
+                    ThemeMode::ForgeLight => "Dark",
+                    ThemeMode::ForgeDark => "Light",
+                };
+                if ui.button(theme_lbl).clicked() {
+                    self.theme_mode = match self.theme_mode {
+                        ThemeMode::ForgeLight => ThemeMode::ForgeDark,
+                        ThemeMode::ForgeDark => ThemeMode::ForgeLight,
+                    };
+                    self.theme = apply_theme(ui.ctx(), self.theme_mode);
+                }
+            });
+        });
+
+        // Persistent, non-auto-dismissing error banner (accessibility & UX rule)
+        if let Some(err_text) = self.persistent_error.clone() {
+            egui::Panel::top("ide_error_banner").show(ui, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(0x45, 0x16, 0x16))
+                    .stroke(Stroke::new(1.0, self.theme.danger))
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::WHITE, err_text);
+                            if ui.button("Dismiss").clicked() {
+                                self.persistent_error = None;
+                            }
+                        });
+                    });
+            });
+        }
+
+        // Bottom Status Bar
+        egui::Panel::bottom("ide_status_bar").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(&self.status_message);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.colored_label(
+                        self.theme.text_secondary,
+                        format!("© 2026 {COPYRIGHT_HOLDER}"),
+                    );
+                    ui.separator();
+                    if ui.small_button("Help (F1)").clicked() {
+                        self.help.show_help = true;
+                    }
+                    ui.separator();
+                    ui.colored_label(
+                        self.theme.text_secondary,
+                        format!("Project: {}", self.project.project.name),
+                    );
+                });
+            });
+        });
+
+        // Left Toolbox (grouped by domain, procedural vector icons + visible labels)
+        egui::Panel::left("ide_toolbox")
+            .default_size(148.0)
+            .resizable(true)
+            .show(ui, |ui| {
+                ui.strong("Toolbox");
+                ui.separator();
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    let sections: &[(&str, bool, &[ToolKind])] = &[
+                        (
+                            "Standard",
+                            true,
+                            &[
+                                ToolKind::Pointer,
+                                ToolKind::CommandButton,
+                                ToolKind::Label,
+                                ToolKind::TextBox,
+                                ToolKind::CheckBox,
+                                ToolKind::OptionButton,
+                                ToolKind::ListBox,
+                                ToolKind::ComboBox,
+                                ToolKind::Frame,
+                                ToolKind::PictureBox,
+                                ToolKind::Timer,
+                                ToolKind::Shape,
+                                ToolKind::Line,
+                                ToolKind::HScrollBar,
+                                ToolKind::VScrollBar,
+                            ],
+                        ),
+                        (
+                            "Data & Views",
+                            true,
+                            &[
+                                ToolKind::DataControl,
+                                ToolKind::FlexGrid,
+                                ToolKind::DataGrid,
+                                ToolKind::ListView,
+                                ToolKind::TreeView,
+                                ToolKind::ProgressBar,
+                                ToolKind::Slider,
+                                ToolKind::TabStrip,
+                                ToolKind::StatusBar,
+                            ],
+                        ),
+                        (
+                            "Internet & System",
+                            true,
+                            &[ToolKind::Inet, ToolKind::Winsock, ToolKind::CommonDialog],
+                        ),
+                    ];
+                    for (heading, default_open, tools) in sections {
+                        egui::CollapsingHeader::new(*heading)
+                            .default_open(*default_open)
+                            .show(ui, |ui| {
+                                for &tool in *tools {
+                                    let selected = self.designer.active_tool == tool;
+                                    let (rect, resp) = ui.allocate_exact_size(
+                                        Vec2::new(ui.available_width(), 24.0),
+                                        egui::Sense::click(),
+                                    );
+                                    let bg = if selected {
+                                        self.theme.selection_accent
+                                    } else if resp.hovered() {
+                                        self.theme.recessed_bg
+                                    } else {
+                                        Color32::TRANSPARENT
+                                    };
+                                    if bg != Color32::TRANSPARENT {
+                                        ui.painter().rect_filled(rect, CornerRadius::same(3), bg);
+                                    }
+                                    let icon_rect = egui::Rect::from_min_size(
+                                        rect.left_top() + Vec2::new(4.0, 2.0),
+                                        Vec2::splat(20.0),
+                                    );
+                                    let ink = if selected {
+                                        Color32::WHITE
+                                    } else {
+                                        self.theme.text_primary
+                                    };
+                                    let acc = if selected {
+                                        Color32::WHITE
+                                    } else {
+                                        self.theme.brand_accent
+                                    };
+                                    paint_tool_icon(ui.painter(), icon_rect, tool, ink, acc);
+                                    ui.painter().text(
+                                        egui::Pos2::new(icon_rect.right() + 6.0, rect.center().y),
+                                        egui::Align2::LEFT_CENTER,
+                                        tool.label(),
+                                        egui::FontId::proportional(12.5),
+                                        ink,
+                                    );
+                                    if resp.clicked() {
+                                        self.designer.active_tool = tool;
+                                        self.center_mode = CenterMode::Designer;
+                                    }
+                                }
+                            });
+                        ui.add_space(2.0);
+                    }
+                });
+            });
+
+        // Right Dock: Project Explorer + Properties/Events Window
+        egui::Panel::right("ide_right_dock")
+            .default_size(276.0)
+            .resizable(true)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong("Project Explorer");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Props").clicked() {
+                            self.show_project_props = true;
+                        }
+                    });
+                });
+                ui.horizontal(|ui| {
+                    if ui.small_button("+ Form").clicked() {
+                        self.project.add_form();
+                        self.center_mode = CenterMode::Designer;
+                    }
+                    if ui.small_button("+ Module").clicked() {
+                        self.project.add_module();
+                        self.center_mode = CenterMode::Code;
+                    }
+                    if ui.small_button("+ Class").clicked() {
+                        self.project.add_class();
+                        self.center_mode = CenterMode::Code;
+                    }
+                });
+                ui.separator();
+
+                egui::ScrollArea::vertical()
+                    .id_salt("proj_tree_scroll")
+                    .max_height(195.0)
+                    .show(ui, |ui| {
+                        egui::CollapsingHeader::new(format!("Forms ({})", self.project.forms.len()))
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for idx in 0..self.project.forms.len() {
+                                    let name = self.project.forms[idx].form.name.clone();
+                                    let dirty = if self.project.forms[idx].dirty { "*" } else { "" };
+                                    let is_sel = self.project.active == Some(ActiveItem::Form(idx));
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .selectable_label(is_sel, format!("{name}{dirty}"))
+                                            .clicked()
+                                        {
+                                            self.project.active = Some(ActiveItem::Form(idx));
+                                            self.designer.selection = DesignerSelection::Form;
+                                        }
+                                        if self.project.forms.len() > 1 && ui.small_button("x").clicked() {
+                                            self.pending_delete = Some(PendingDelete::Form(idx, name));
+                                        }
+                                    });
+                                }
+                            });
+
+                        egui::CollapsingHeader::new(format!("Modules ({})", self.project.modules.len()))
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for idx in 0..self.project.modules.len() {
+                                    let name = self.project.modules[idx].module.name.clone();
+                                    let dirty = if self.project.modules[idx].dirty { "*" } else { "" };
+                                    let is_sel = self.project.active == Some(ActiveItem::Module(idx));
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .selectable_label(is_sel, format!("{name}{dirty}"))
+                                            .clicked()
+                                        {
+                                            self.project.active = Some(ActiveItem::Module(idx));
+                                            self.center_mode = CenterMode::Code;
+                                        }
+                                        if ui.small_button("x").clicked() {
+                                            self.pending_delete = Some(PendingDelete::Module(idx, name));
+                                        }
+                                    });
+                                }
+                            });
+
+                        egui::CollapsingHeader::new(format!("Class Modules ({})", self.project.classes.len()))
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for idx in 0..self.project.classes.len() {
+                                    let name = self.project.classes[idx].module.name.clone();
+                                    let dirty = if self.project.classes[idx].dirty { "*" } else { "" };
+                                    let is_sel = self.project.active == Some(ActiveItem::Class(idx));
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .selectable_label(is_sel, format!("{name}{dirty}"))
+                                            .clicked()
+                                        {
+                                            self.project.active = Some(ActiveItem::Class(idx));
+                                            self.center_mode = CenterMode::Code;
+                                        }
+                                        if ui.small_button("x").clicked() {
+                                            self.pending_delete = Some(PendingDelete::Class(idx, name));
+                                        }
+                                    });
+                                }
+                            });
+                    });
+
+                ui.separator();
+                ui.strong("Inspector");
+                if let Some(jump_line) =
+                    self.properties
+                        .show(ui, &mut self.project, &self.designer.selection)
+                {
+                    self.center_mode = CenterMode::Code;
+                    self.code_editor.scroll_to_line = Some(jump_line);
+                }
+            });
+
+        // Bottom Dock: Immediate Window & Errors
+        egui::Panel::bottom("ide_bottom_dock")
+            .default_size(150.0)
+            .resizable(true)
+            .show(ui, |ui| {
+                let sources = self.project.to_sources();
+                if let Some(diag) = self.bottom_dock.show(
+                    ui,
+                    &self.theme,
+                    &mut self.running,
+                    &sources,
+                ) {
+                    // Jump to file from diagnostic click
+                    if let Some(fidx) = self
+                        .project
+                        .forms
+                        .iter()
+                        .position(|f| f.rel_path.eq_ignore_ascii_case(&diag.file))
+                    {
+                        self.project.active = Some(ActiveItem::Form(fidx));
+                        self.center_mode = CenterMode::Code;
+                        self.code_editor.scroll_to_line = Some(diag.line);
+                    } else if let Some(midx) = self
+                        .project
+                        .modules
+                        .iter()
+                        .position(|m| m.rel_path.eq_ignore_ascii_case(&diag.file))
+                    {
+                        self.project.active = Some(ActiveItem::Module(midx));
+                        self.center_mode = CenterMode::Code;
+                        self.code_editor.scroll_to_line = Some(diag.line);
+                    } else if let Some(cidx) = self
+                        .project
+                        .classes
+                        .iter()
+                        .position(|c| c.rel_path.eq_ignore_ascii_case(&diag.file))
+                    {
+                        self.project.active = Some(ActiveItem::Class(cidx));
+                        self.center_mode = CenterMode::Code;
+                        self.code_editor.scroll_to_line = Some(diag.line);
+                    }
+                }
+            });
+
+        // Center Workspace: Form Designer or Code Editor
+        egui::CentralPanel::default().show(ui, |ui| {
+            match self.project.active.clone() {
+                Some(ActiveItem::Form(fidx)) => match self.center_mode {
+                    CenterMode::Designer => {
+                        if let DesignerAction::JumpToCode { line } =
+                            self.designer.show(ui, &mut self.project, fidx, &self.theme)
+                        {
+                            self.center_mode = CenterMode::Code;
+                            self.code_editor.scroll_to_line = Some(line);
+                        }
+                    }
+                    CenterMode::Code => {
+                        self.code_editor
+                            .show_form_code(ui, &mut self.project, fidx, &self.theme);
+                    }
+                },
+                Some(ActiveItem::Module(midx)) => {
+                    if let Some(entry) = self.project.modules.get_mut(midx) {
+                        self.code_editor.show_module_code(
+                            ui,
+                            &mut entry.module.code,
+                            &mut entry.dirty,
+                            &entry.module.name,
+                            false,
+                            &[],
+                            &self.theme,
+                        );
+                    }
+                }
+                Some(ActiveItem::Class(cidx)) => {
+                    let we_vars = self
+                        .project
+                        .classes
+                        .get(cidx)
+                        .map(|e| find_withevents_vars(&e.module.code))
+                        .unwrap_or_default();
+                    let we_events: Vec<(String, Vec<(String, String)>)> = we_vars
+                        .into_iter()
+                        .map(|(v, ty)| {
+                            let evs = self.project.class_events_for(&ty);
+                            (v, evs)
+                        })
+                        .collect();
+                    if let Some(entry) = self.project.classes.get_mut(cidx) {
+                        self.code_editor.show_module_code(
+                            ui,
+                            &mut entry.module.code,
+                            &mut entry.dirty,
+                            &entry.module.name,
+                            true,
+                            &we_events,
+                            &self.theme,
+                        );
+                    }
+                }
+                None => {
+                    ui.centered_and_justified(|ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.heading("No Forms or Modules Open");
+                            ui.label("Create a new Form to start designing your Wolf Basic app.");
+                            if ui.button("Add Form").clicked() {
+                                self.project.add_form();
+                            }
+                        });
+                    });
+                }
+            }
+        });
+
+        // Live F5 Runner Window (embedded inside Wolf Basic Studio)
+        let mut stop_requested = false;
+        if let Some(sess) = self.running.as_mut() {
+            sess.render_embedded(ui, &self.theme);
+            if !sess.host.debug_log.is_empty() {
+                let drained = std::mem::take(&mut sess.host.debug_log);
+                self.bottom_dock.immediate_log.extend(drained);
+            }
+            if sess.vm.ended {
+                stop_requested = true;
+            }
+        }
+        if stop_requested {
+            self.stop_project();
+        }
+
+        // Destructive Remove Confirmation Dialog (Cancel left, Remove right with gap)
+        if let Some(pending) = self.pending_delete.clone() {
+            let item_label = match &pending {
+                PendingDelete::Form(_, n) => format!("form `{n}`"),
+                PendingDelete::Module(_, n) => format!("module `{n}`"),
+                PendingDelete::Class(_, n) => format!("class `{n}`"),
+            };
+            let mut close = false;
+            egui::Window::new("Confirm Remove")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ui.ctx(), |ui| {
+                    ui.label(format!("Remove {item_label} from this project?"));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                        ui.add_space(32.0);
+                        let del_btn = egui::Button::new(
+                            egui::RichText::new("Remove").color(Color32::WHITE),
+                        )
+                        .fill(self.theme.danger);
+                        if ui.add(del_btn).clicked() {
+                            match pending {
+                                PendingDelete::Form(i, _) if i < self.project.forms.len() => {
+                                    self.project.forms.remove(i);
+                                    self.project.project_dirty = true;
+                                    self.project.active =
+                                        (!self.project.forms.is_empty()).then_some(ActiveItem::Form(0));
+                                }
+                                PendingDelete::Module(i, _) if i < self.project.modules.len() => {
+                                    self.project.modules.remove(i);
+                                    self.project.project_dirty = true;
+                                    self.project.active =
+                                        (!self.project.forms.is_empty()).then_some(ActiveItem::Form(0));
+                                }
+                                PendingDelete::Class(i, _) if i < self.project.classes.len() => {
+                                    self.project.classes.remove(i);
+                                    self.project.project_dirty = true;
+                                    self.project.active =
+                                        (!self.project.forms.is_empty()).then_some(ActiveItem::Form(0));
+                                }
+                                _ => {}
+                            }
+                            close = true;
+                        }
+                    });
+                });
+            if ui.input(|i| i.key_pressed(Key::Escape)) || close {
+                self.pending_delete = None;
+            }
+        }
+
+        // Project Properties Modal
+        if self.show_project_props {
+            let mut open = self.show_project_props;
+            egui::Window::new("Project Properties")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ui.ctx(), |ui| {
+                    ui.set_min_width(340.0);
+                    egui::Grid::new("proj_props_modal_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 8.0])
+                        .show(ui, |ui| {
+                            ui.label("Project Name:");
+                            if ui.text_edit_singleline(&mut self.project.project.name).changed() {
+                                self.project.project_dirty = true;
+                            }
+                            ui.end_row();
+
+                            ui.label("Title:");
+                            if ui.text_edit_singleline(&mut self.project.project.title).changed() {
+                                self.project.project_dirty = true;
+                            }
+                            ui.end_row();
+
+                            ui.label("Startup Object:");
+                            egui::ComboBox::from_id_salt("proj_startup_combo")
+                                .selected_text(&self.project.project.startup)
+                                .show_ui(ui, |ui| {
+                                    for f in &self.project.forms {
+                                        let fnm = &f.form.name;
+                                        if ui
+                                            .selectable_value(
+                                                &mut self.project.project.startup,
+                                                fnm.clone(),
+                                                fnm,
+                                            )
+                                            .changed()
+                                        {
+                                            self.project.project_dirty = true;
+                                        }
+                                    }
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.project.project.startup,
+                                            "Sub Main".to_string(),
+                                            "Sub Main",
+                                        )
+                                        .changed()
+                                    {
+                                        self.project.project_dirty = true;
+                                    }
+                                });
+                            ui.end_row();
+                        });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("OK").clicked() {
+                                self.show_project_props = false;
+                            }
+                        });
+                    });
+                });
+            if !open || ui.input(|i| i.key_pressed(Key::Escape)) {
+                self.show_project_props = false;
+            }
+        }
+
+        // Save Changes Before Exiting Modal
+        if self.show_exit_prompt {
+            let mut close_prompt = false;
+            egui::Window::new("Save Changes Before Exiting?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ui.ctx(), |ui| {
+                    ui.label(format!(
+                        "Project `{}` has unsaved changes. Save project before exiting?",
+                        self.project.project.name
+                    ));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            close_prompt = true;
+                        }
+                        ui.add_space(16.0);
+                        if ui.button("Discard & Exit").clicked() {
+                            self.allow_close = true;
+                            close_prompt = true;
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        ui.add_space(8.0);
+                        let save_btn = egui::Button::new(
+                            egui::RichText::new("Save & Exit").color(Color32::WHITE).strong(),
+                        )
+                        .fill(self.theme.brand_accent);
+                        if ui.add(save_btn).clicked() && self.save_project_dialog() {
+                            self.allow_close = true;
+                            close_prompt = true;
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
+                });
+            if ui.input(|i| i.key_pressed(Key::Escape)) || close_prompt {
+                self.show_exit_prompt = false;
+            }
+        }
+
+        self.help.show(ui.ctx(), &self.theme);
+    }
+}

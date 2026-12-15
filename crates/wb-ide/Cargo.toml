@@ -1,0 +1,15 @@
+[package]
+name = "wb-ide"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+eframe = { workspace = true }
+egui = { workspace = true }
+rfd = { workspace = true }
+wb-compiler = { path = "../wb-compiler" }
+wb-runtime = { path = "../wb-runtime" }
+wb-syntax = { path = "../wb-syntax" }
+wb-ui = { path = "../wb-ui" }

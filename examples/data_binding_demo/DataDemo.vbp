@@ -1,0 +1,9 @@
+Type=Exe
+Form=frmData.frm
+Startup="frmData"
+ExeName32="DataDemo.exe"
+Name="DataDemo"
+Title="Wolf Basic Data Control & Two-Way Binding Demo"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve repository root even when invoked through a symlink (e.g. ~/.local/bin/wolfbasic).
+SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
+REPO_DIR="$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)"
+RELEASE_DIR="$REPO_DIR/target/release"
+VERSION="0.1.0"
+
+print_help() {
+    cat <<EOF
+Wolf Basic Studio & CLI $VERSION
+Copyright (c) 2026 IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP
+
+Usage:
+  wolfbasic [project.vbp]            Launch Wolf Basic Studio IDE (auto-builds release if needed)
+  wolfbasic --rebuild [project.vbp]  Rebuild release binaries and launch Wolf Basic Studio IDE
+  wolfbasic check <file.vbp|.bas>    Validate syntax and compile project/module
+  wolfbasic run <file.vbp|.bas> [--headless]
+                                     Run project or module natively or headlessly
+  wolfbasic build <file.vbp|.bas> [-o <output_binary>]
+                                     Pack standalone native executable
+  wolfbasic --version                Display version and copyright notice
+  wolfbasic --help                   Display this help message
+EOF
+}
+
+print_version() {
+    cat <<EOF
+Wolf Basic $VERSION
+Copyright (c) 2026 IntelligentWolf Ltd
+Oak House, Reeds Crescent, Watford WD24 4QP
+All rights reserved.
+EOF
+}
+
+build_release_binaries() {
+    echo "Building Wolf Basic release binaries..." >&2
+    cargo build --release --manifest-path "$REPO_DIR/Cargo.toml" -p wb-ide -p wb-cli -p wb-stub
+}
+
+if [[ $# -gt 0 ]]; then
+    case "$1" in
+        -h|--help|help)
+            print_help
+            exit 0
+            ;;
+        -v|--version|version)
+            print_version
+            exit 0
+            ;;
+        --rebuild)
+            shift
+            build_release_binaries
+            if [[ $# -gt 0 ]] && [[ "$1" == "check" || "$1" == "run" || "$1" == "build" ]]; then
+                exec "$RELEASE_DIR/wb" "$@"
+            fi
+            exec "$RELEASE_DIR/wb-ide" "$@"
+            ;;
+        check|run|build)
+            if [[ ! -x "$RELEASE_DIR/wb" ]] || [[ ! -x "$RELEASE_DIR/wb-stub" ]]; then
+                build_release_binaries
+            fi
+            exec "$RELEASE_DIR/wb" "$@"
+            ;;
+    esac
+fi
+
+if [[ ! -x "$RELEASE_DIR/wb-ide" ]]; then
+    build_release_binaries
+fi
+exec "$RELEASE_DIR/wb-ide" "$@"

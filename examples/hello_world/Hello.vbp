@@ -1,0 +1,9 @@
+Type=Exe
+Form=Form1.frm
+Startup="Form1"
+ExeName32="Hello.exe"
+Name="HelloWorld"
+Title="Hello Wolf Basic"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

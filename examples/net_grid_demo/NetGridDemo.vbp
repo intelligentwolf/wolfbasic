@@ -1,0 +1,9 @@
+Type=Exe
+Form=frmMain.frm
+Startup="frmMain"
+ExeName32="NetGridDemo.exe"
+Name="NetGridDemo"
+Title="Wolf Basic Grid & Internet Controls Demo"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

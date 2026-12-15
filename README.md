@@ -1,0 +1,141 @@
+# Wolf Basic
+
+**Wolf Basic** is a Visual Basic 6–compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
+
+Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and `.cls` class modules with full event-driven programming, data binding, networking, and desktop UI controls — compiled and executed natively on Linux and desktop platforms via Rust.
+
+---
+
+## Highlights & Features
+
+- **Visual Form Designer IDE (`wb-ide` / Wolf Basic Studio)**
+  - Drag-and-drop **Toolbox** with classic controls, grids, common views, network controls, and data controls
+  - Dual **Properties | Events** inspector with design-time `DataSource` picker and property editing
+  - Integrated **Code Editor** with double-click / inspector event handler generation (`Private Sub ctrl_Event(...)`)
+  - **Project Explorer** (Forms, Modules `.bas`, Classes `.cls`) and **Project Properties** startup selector (`Form` or `Sub Main`)
+  - Live **Immediate Window** (`? expr` evaluation during runtime), **Run / Stop (`F5` / `Shift+F5`)**, **Make Exe** binary packager, **Undo / Redo**, **Save Project (`Ctrl+S`)** & **File -> Exit** unsaved-changes confirmation, and built-in **Help (`F1`)** / **About** dialog
+
+- **VB6-Compatible Language, Modules & Classes**
+  - Parses and compiles `.vbp`, `.frm`, `.bas`, and `.cls` files (including CP1252 and UTF-8 sources)
+  - Standard Modules (`.bas`) with `Public` procedures, qualified `Module.Proc` calls, and `Sub Main` startup
+  - Class Modules (`.cls`) with `Property Get` / `Property Let` / `Property Set`, `Class_Initialize`, and deterministic `Class_Terminate`
+  - Custom events (`Public Event ...`, `RaiseEvent ...`) and multicast `WithEvents` event sinks
+  - Control arrays (`Index As Integer`), default control properties, `On Error` / `Err` handling, and VB6 file I/O
+
+- **Controls, Grids & Networking**
+  - Standard controls: `Form`, `Label`, `TextBox`, `CommandButton`, `CheckBox`, `OptionButton`, `Frame`, `ListBox`, `ComboBox`, `HScrollBar`, `VScrollBar`, `Timer`, `PictureBox`, `Image`, `Shape`, `Line`
+  - Rich UI & data controls: `MSFlexGrid`, `DataGrid`, `ListView`, `TreeView`, `TabStrip`, `StatusBar`, `ProgressBar`, `Slider`, `CommonDialog` (`ShowOpen` / `ShowSave`)
+  - Network controls: `Inet` (HTTP / HTTPS requests & async execute) and `Winsock` (TCP / UDP sockets, server listen/accept, client connect, `DataArrival`)
+
+- **Data Source Control (`VB.Data` / `Adodc`) & Two-Way Data Binding**
+  - Supported backends:
+    - **SQLite** (`:memory:`, `.db`, `.sqlite`, `.sqlite3`, `sqlite://...`) via bundled `rusqlite`
+    - **MariaDB / MySQL** (`mariadb://user:pass@host:3306/db`, `mysql://...`, or `Server=...;Port=...;Database=...;Uid=...;Pwd=...`)
+    - **HTTP / JSON REST APIs** (`http://...` / `https://...` with configurable `Headers`, nested `RecordSource` JSON dot-paths, and `GET`/`POST`/`PUT`/`DELETE` mapping)
+    - **Local `.json` and `.csv` files** with two-way edit and save persistence
+  - Two-way binding via `DataSource` and `DataField` on `TextBox`, `Label`, `CheckBox`, `OptionButton`, `ComboBox`, scroll/slider/progress controls, and `MSDataGridLib.DataGrid`
+  - Recordset API: `Refresh`, `Execute` / `ExecuteSql`, `UpdateRecord`, `UpdateControls`, `MoveFirst`, `MovePrevious`, `MoveNext`, `MoveLast`, `AddNew`, `Edit`, `Update`, `CancelUpdate`, `Delete`, `Requery`, `FindFirst`, `Fields`, `!Field` bang syntax (`rs!name`), `BOF`, `EOF`, `NoMatch`, `RecordCount`, `AbsolutePosition`, `EditMode`, `Bookmark`
+
+- **Standalone Native Executables**
+  - Package any `.vbp` or `.bas` project into a self-contained native binary using `./wolfbasic build` or **File -> Make Exe** in the IDE
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- [Rust toolchain](https://rustup.rs/) (`cargo` and `rustc` supporting Rust edition `2024`)
+- Standard Linux desktop/graphics development libraries required by `eframe` / `egui`
+
+### Run with `wolfbasic`
+
+From the repository root:
+
+```bash
+# Launch Wolf Basic Studio IDE (auto-builds release binaries if needed)
+./wolfbasic
+
+# Open an existing VB6-compatible project directly in the IDE
+./wolfbasic examples/data_binding_demo/DataDemo.vbp
+
+# Rebuild release binaries cleanly and launch
+./wolfbasic --rebuild
+
+# Validate syntax and compile a project or module
+./wolfbasic check examples/events_demo/EventsDemo.vbp
+
+# Run a project natively or headlessly
+./wolfbasic run examples/calculator/Calculator.vbp
+./wolfbasic run examples/events_demo/EventsDemo.vbp --headless
+
+# Pack a standalone native executable
+./wolfbasic build examples/data_binding_demo/DataDemo.vbp -o ./DataDemo
+./DataDemo
+
+# Version & CLI help
+./wolfbasic --version
+./wolfbasic --help
+```
+
+### Build & Test via Cargo
+
+```bash
+cargo build --workspace
+cargo test --workspace
+```
+
+---
+
+## Examples
+
+| Example | Description |
+| :--- | :--- |
+| [Hello World](examples/hello_world/Hello.vbp) | Minimal single-form starter application |
+| [Calculator](examples/calculator/Calculator.vbp) | Form + `.bas` module multi-button desktop calculator |
+| [Events & WithEvents Demo](examples/events_demo/EventsDemo.vbp) | Keyboard (`KeyPreview`), `Validate`, `QueryUnload`, `.bas` modules, and `.cls` custom `WithEvents` |
+| [Grids, Views & Network Demo](examples/net_grid_demo/NetGridDemo.vbp) | `MSFlexGrid`, `DataGrid`, `ListView`, `TreeView`, `TabStrip`, `StatusBar`, `ProgressBar`, `CommonDialog` |
+| [Data Binding Demo](examples/data_binding_demo/DataDemo.vbp) | `VB.Data` control with SQLite CRUD, bound `DataGrid`, `TextBox`, and `CheckBox` |
+
+---
+
+## Workspace Architecture
+
+| Crate | Purpose |
+| :--- | :--- |
+| [`wb-syntax`](crates/wb-syntax) | Lexer, recursive-descent VB6 parser, AST, CP1252/UTF-8 decoder, `.vbp` / `.frm` serializers, and control event catalog |
+| [`wb-compiler`](crates/wb-compiler) | Bytecode compiler and VB6 built-in constants/diagnostics |
+| [`wb-runtime`](crates/wb-runtime) | Pure-Rust bytecode VM, form/class lifecycle, events/`WithEvents`, stdlib, networking (`Inet`/`Winsock`), and data backends (SQLite, MariaDB, REST, JSON, CSV) |
+| [`wb-ui`](crates/wb-ui) | Shared `egui` control renderers, icon set, theme, and native runtime window session |
+| [`wb-stub`](crates/wb-stub) | Standalone executable runtime stub appended with compiled bytecode bundles |
+| [`wb-cli`](crates/wb-cli) | `wb` command-line tool (`check`, `run`, `build`) |
+| [`wb-ide`](crates/wb-ide) | **Wolf Basic Studio** visual IDE (Form Designer, Toolbox, Inspector, Code Editor, Immediate Window, Help) |
+
+---
+
+## About IntelligentWolf Ltd
+
+**IntelligentWolf Ltd** is a UK software engineering company based in Watford, United Kingdom:
+
+> **IntelligentWolf Ltd**  
+> Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom  
+> Web: [https://wolf.uk.com](https://wolf.uk.com) · GitHub: [@intelligentwolf](https://github.com/intelligentwolf)
+
+We build high-performance native infrastructure, developer tooling, and connected 3D online experiences in Rust, C++, and modern web technologies:
+
+- **[WolfStack](https://wolfstack.org)** ([GitHub](https://github.com/intelligentwolf/WolfStack)) — IntelligentWolf's flagship server management platform and infrastructure control plane.
+- **[WolfProxy](https://github.com/intelligentwolf/wolfproxy)** — High-performance reverse proxy and traffic gateway built by the Wolf Software Systems / IntelligentWolf team.
+- **[Wolf Territories Grid](https://wolf-grid.com)** & **[WolfViewer](https://github.com/intelligentwolf/wolfviewer)** — A living, free 3D & VR online virtual world powered by our custom desktop engine (**WolfViewer**), featuring playable 3D arcade & parlour games, live Earth weather & settling snow, ocean encounters, railways/ships/space exploration, and Wolf Coins.
+- **Wolf Basic** *(this repository)* — Bringing classic rapid visual application development, forms, classes, data binding, and single-binary compilation to modern Rust desktops.
+
+---
+
+## License & Copyright
+
+Dual-licensed under **MIT OR Apache-2.0** (see `Cargo.toml`).
+
+```text
+Copyright (c) 2026 IntelligentWolf Ltd
+Oak House, Reeds Crescent, Watford WD24 4QP
+All rights reserved.
+```

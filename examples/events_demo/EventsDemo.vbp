@@ -1,0 +1,11 @@
+Type=Exe
+Form=frmDemo.frm
+Module=modHelpers; modHelpers.bas
+Class=clsCounter; clsCounter.cls
+Startup="frmDemo"
+ExeName32="EventsDemo.exe"
+Name="EventsDemo"
+Title="Wolf Basic Events Demo"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
