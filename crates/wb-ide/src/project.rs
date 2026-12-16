@@ -43,12 +43,21 @@ pub struct IdeProject {
 
 impl IdeProject {
     pub fn new_starter() -> Self {
+        Self::new_starter_named("WolfApp1")
+    }
+
+    pub fn new_starter_named(raw_name: &str) -> Self {
+        let proj_name = if raw_name.trim().is_empty() {
+            "WolfApp1".to_string()
+        } else {
+            raw_name.trim().to_string()
+        };
         let mut form = FormDef {
             name: "Form1".to_string(),
             ..Default::default()
         };
         form.properties
-            .insert("Caption".to_string(), PropValue::String("Wolf Basic App".to_string()));
+            .insert("Caption".to_string(), PropValue::String(proj_name.clone()));
         let mut btn = ControlDef::new("VB.CommandButton", "cmdHello");
         btn.properties
             .insert("Caption".to_string(), PropValue::String("Say Hello".to_string()));
@@ -86,8 +95,8 @@ End Sub
         .to_string();
 
         let project = VbProject {
-            name: "WolfApp1".to_string(),
-            title: "Wolf Basic App".to_string(),
+            name: proj_name.clone(),
+            title: proj_name,
             startup: "Form1".to_string(),
             forms: vec!["Form1.frm".to_string()],
             ..Default::default()
@@ -111,27 +120,160 @@ End Sub
         }
     }
 
-    pub fn new_console_starter() -> Self {
-        let code = "\
+    pub fn new_console_starter_named(raw_name: &str) -> Self {
+        let proj_name = if raw_name.trim().is_empty() {
+            "WolfConsole1".to_string()
+        } else {
+            raw_name.trim().to_string()
+        };
+
+        // Hidden Form hosting background Timer / Data / Inet / Winsock components (never shown as a window)
+        let mut frm_console = FormDef {
+            name: "frmConsole".to_string(),
+            ..Default::default()
+        };
+        frm_console.properties.insert(
+            "Caption".to_string(),
+            PropValue::String("Console Components (Hidden)".to_string()),
+        );
+        frm_console
+            .properties
+            .insert("Visible".to_string(), PropValue::Bool(false));
+        frm_console
+            .properties
+            .insert("ClientWidth".to_string(), PropValue::Int(6000));
+        frm_console
+            .properties
+            .insert("ClientHeight".to_string(), PropValue::Int(3600));
+
+        let mut tmr = ControlDef::new("VB.Timer", "tmrMain");
+        tmr.properties.insert("Enabled".to_string(), PropValue::Bool(false));
+        tmr.properties.insert("Interval".to_string(), PropValue::Int(1000));
+        tmr.properties
+            .insert("Left".to_string(), PropValue::Int(px_to_twips(32.0)));
+        tmr.properties
+            .insert("Top".to_string(), PropValue::Int(px_to_twips(32.0)));
+        frm_console.controls.push(tmr);
+
+        let mut dat = ControlDef::new("VB.Data", "datMain");
+        dat.properties
+            .insert("Caption".to_string(), PropValue::String("datMain".to_string()));
+        dat.properties
+            .insert("Connect".to_string(), PropValue::String("SQLite;".to_string()));
+        dat.properties
+            .insert("DatabaseName".to_string(), PropValue::String(":memory:".to_string()));
+        dat.properties
+            .insert("Left".to_string(), PropValue::Int(px_to_twips(112.0)));
+        dat.properties
+            .insert("Top".to_string(), PropValue::Int(px_to_twips(32.0)));
+        dat.properties
+            .insert("Width".to_string(), PropValue::Int(px_to_twips(180.0)));
+        dat.properties
+            .insert("Height".to_string(), PropValue::Int(px_to_twips(30.0)));
+        frm_console.controls.push(dat);
+
+        frm_console.code = "\
 Option Explicit
 
-Public Sub Main()
-    Console.WriteLine \"=== Wolf Basic Console Application ===\"
-    If Console.ArgCount > 0 Then
-        Console.WriteLine \"Arguments (\" & CStr(Console.ArgCount) & \"): \" & Command$
-    Else
-        Console.Write \"Enter your name: \"
-        Dim name As String
-        name = Console.ReadLine()
-        If Trim$(name) = \"\" Then
-            name = \"Developer\"
-        End If
-        Console.WriteLine \"Hello, \" & name & \"!\"
+Private mTicks As Long
+
+Private Sub Form_Load()
+    mTicks = 0
+End Sub
+
+Private Sub tmrMain_Timer()
+    mTicks = mTicks + 1
+    Console.WriteLine \"[tmrMain tick #\" & CStr(mTicks) & \"] \" & Format$(Now, \"hh:nn:ss\")
+    If mTicks >= 3 Then
+        Console.WriteLine \"Timer completed 3 ticks — stopping console event loop.\"
+        tmrMain.Enabled = False
     End If
-    Console.WriteLine \"Working directory: \" & CurDir$
 End Sub
 "
         .to_string();
+
+        let code = format!(
+            "\
+Option Explicit
+
+' =============================================================================
+' Console Application Start Routine (Sub Main)
+' -----------------------------------------------------------------------------
+' How to run:
+'   - In Wolf Basic Studio: press F5 (output + stdin appear in the Console tab)
+'   - Command line: ./wolfbasic run {proj_name}.vbp -- --name=Alice --timer
+'   - Built binary: File -> Make Executable, then: ./{proj_name} --name=Alice --timer
+'
+' Hidden Component Host (`frmConsole`):
+'   frmConsole is invisible at runtime (Visible = False) and lets you drop
+'   VB.Timer, VB.Data, Inet, and Winsock controls in the Form Designer without
+'   opening any window.
+' =============================================================================
+
+Private Function HasFlag(ByVal flagName As String) As Boolean
+    Dim i As Long
+    For i = 1 To Console.ArgCount
+        If LCase$(Console.Arg(i)) = LCase$(flagName) Then
+            HasFlag = True
+            Exit Function
+        End If
+    Next i
+End Function
+
+Private Function GetOption(ByVal keyName As String, ByVal defaultVal As String) As String
+    Dim i As Long
+    Dim a As String
+    Dim prefix As String
+    prefix = LCase$(keyName) & \"=\"
+    For i = 1 To Console.ArgCount
+        a = Console.Arg(i)
+        If LCase$(Left$(a, Len(prefix))) = prefix Then
+            GetOption = Mid$(a, Len(prefix) + 1)
+            Exit Function
+        End If
+        If LCase$(a) = LCase$(keyName) And i < Console.ArgCount Then
+            GetOption = Console.Arg(i + 1)
+            Exit Function
+        End If
+    Next i
+    GetOption = defaultVal
+End Function
+
+Public Sub Main()
+    Dim envUser As String
+    Dim envInterval As String
+    Dim userName As String
+    Dim intervalMs As Long
+
+    ' 1. System environment variables (Environ$ / Console.Env)
+    envUser = Environ$(\"USER\")
+    If envUser = \"\" Then envUser = Console.Env(\"USERNAME\")
+    If envUser = \"\" Then envUser = \"Developer\"
+    envInterval = Console.Env(\"WOLF_INTERVAL\")
+
+    ' 2. Command-line variables (Command$, Console.ArgCount, Console.Arg, GetOption)
+    userName = GetOption(\"--name\", envUser)
+    intervalMs = CLng(Val(GetOption(\"--interval\", IIf(envInterval <> \"\", envInterval, \"500\"))))
+    If intervalMs < 10 Then intervalMs = 500
+
+    Console.WriteLine \"=== {proj_name} (Console Application) ===\"
+    Console.WriteLine \"User: \" & userName & \" | Dir: \" & CurDir$
+    Console.WriteLine \"Args (\" & CStr(Console.ArgCount) & \"): \" & IIf(Command$ = \"\", \"(none)\", Command$)
+
+    ' 3. Load hidden component form (zero windows shown) and optionally start Timer
+    Load frmConsole
+    If HasFlag(\"--timer\") Or Console.Env(\"WOLF_TIMER\") = \"1\" Then
+        Console.WriteLine \"Starting hidden frmConsole.tmrMain (interval=\" & CStr(intervalMs) & \"ms)...\"
+        frmConsole.tmrMain.Interval = intervalMs
+        frmConsole.tmrMain.Enabled = True
+    Else
+        Console.WriteLine \"Tip: pass --timer (or set WOLF_TIMER=1) to run the hidden VB.Timer control.\"
+    End If
+
+    Console.ExitCode = 0
+End Sub
+"
+        );
 
         let module = CodeModuleFile {
             name: "modMain".to_string(),
@@ -143,9 +285,10 @@ End Sub
 
         let project = VbProject {
             project_type: ProjectType::Console,
-            name: "WolfConsole1".to_string(),
-            title: "Wolf Basic Console App".to_string(),
+            name: proj_name.clone(),
+            title: proj_name,
             startup: "Sub Main".to_string(),
+            forms: vec!["frmConsole.frm".to_string()],
             modules: vec![NamedModuleRef {
                 name: "modMain".to_string(),
                 path: "modMain.bas".to_string(),
@@ -157,7 +300,11 @@ End Sub
             root_dir: None,
             vbp_path: None,
             project,
-            forms: Vec::new(),
+            forms: vec![IdeFormEntry {
+                rel_path: "frmConsole.frm".to_string(),
+                form: frm_console,
+                dirty: false,
+            }],
             modules: vec![IdeCodeEntry {
                 rel_path: "modMain.bas".to_string(),
                 module,
@@ -246,7 +393,9 @@ End Sub
             });
         }
 
-        let active = if !forms.is_empty() {
+        let active = if project.project_type.is_console() && !modules.is_empty() {
+            Some(ActiveItem::Module(0))
+        } else if !forms.is_empty() {
             Some(ActiveItem::Form(0))
         } else if !modules.is_empty() {
             Some(ActiveItem::Module(0))
@@ -396,6 +545,10 @@ End Sub
         };
         form.properties
             .insert("Caption".to_string(), PropValue::String(name.clone()));
+        if self.is_console() {
+            form.properties
+                .insert("Visible".to_string(), PropValue::Bool(false));
+        }
         form.code = "Option Explicit\n".to_string();
         let idx = self.forms.len();
         self.forms.push(IdeFormEntry {
@@ -729,11 +882,17 @@ mod tests {
 
     #[test]
     fn console_starter_save_and_reopen_round_trip() {
-        let mut proj = IdeProject::new_console_starter();
+        let mut proj = IdeProject::new_console_starter_named("WolfConsole1");
         assert!(proj.is_console());
-        assert!(proj.forms.is_empty());
+        assert_eq!(proj.forms.len(), 1);
+        assert_eq!(
+            proj.forms[0].form.properties.get("Visible"),
+            Some(&PropValue::Bool(false))
+        );
+        assert_eq!(proj.forms[0].form.controls.len(), 2);
         assert_eq!(proj.modules.len(), 1);
         assert_eq!(proj.project.startup, "Sub Main");
+        wb_compiler::compile_project(&proj.to_sources()).expect("console starter must compile");
 
         let dir = std::env::temp_dir().join(format!("wb_proj_console_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -741,7 +900,8 @@ mod tests {
         let vbp_path = proj.vbp_path.clone().expect("vbp_path");
         let reopened = IdeProject::open_vbp(&vbp_path).expect("reopen console starter");
         assert!(reopened.is_console());
-        assert!(reopened.forms.is_empty());
+        assert_eq!(reopened.forms.len(), 1);
+        assert_eq!(reopened.forms[0].form.controls.len(), 2);
         assert_eq!(reopened.modules.len(), 1);
         assert_eq!(reopened.project.startup, "Sub Main");
         assert_eq!(reopened.active, Some(ActiveItem::Module(0)));

@@ -400,6 +400,7 @@ fn collect_qualified_members(
             push_item(out, "Clear", CompletionKind::Method, "Clear the console terminal buffer");
             push_item(out, "ArgCount", CompletionKind::Property, "Number of command-line arguments (Long)");
             push_item(out, "Arg", CompletionKind::Method, "Arg(Index) As String (0 = executable, 1..N = args)");
+            push_item(out, "Env", CompletionKind::Method, "Env(Name) As String — read system environment variable");
             push_item(out, "ExitCode", CompletionKind::Property, "Process exit code returned on completion (Long)");
             push_item(out, "Sleep", CompletionKind::Method, "Sleep(Milliseconds) pause execution");
             push_item(out, "Quit", CompletionKind::Method, "Quit([ExitCode]) exit console application");

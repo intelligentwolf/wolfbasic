@@ -369,6 +369,8 @@ pub struct Vm {
     pub dirty_bound_controls: HashSet<(String, usize)>,
     pub command_args: Vec<String>,
     pub exit_code: i32,
+    in_timer_tick: bool,
+    last_doevents_tick: Option<std::time::Instant>,
 }
 
 impl Vm {
@@ -425,6 +427,8 @@ impl Vm {
             dirty_bound_controls: HashSet::new(),
             command_args: Vec::new(),
             exit_code: 0,
+            in_timer_tick: false,
+            last_doevents_tick: None,
         }
     }
 
@@ -470,6 +474,12 @@ impl Vm {
 
     pub fn show_form(&mut self, form_name: &str, host: &mut dyn RuntimeHost) -> Result<(), RuntimeError> {
         self.load_form(form_name, host)?;
+        if self.bundle.is_console {
+            if let Some(f) = self.form_mut(form_name) {
+                f.visible = false;
+            }
+            return Ok(());
+        }
         let prev_active = self.active_form.clone();
         if let Some(prev) = prev_active
             && !prev.eq_ignore_ascii_case(form_name)
@@ -498,8 +508,12 @@ impl Vm {
             .find(|cf| cf.form.name.eq_ignore_ascii_case(form_name))
             .cloned()
         {
+            let is_console = self.bundle.is_console;
             if let Some(rf) = self.form_mut(form_name) {
                 rf.loaded = true;
+                if is_console {
+                    rf.visible = false;
+                }
                 for v in &cf.fields {
                     rf.fields
                         .insert(v.name.to_ascii_lowercase(), default_for_type(&v.ty));
@@ -789,31 +803,85 @@ impl Vm {
     }
 
     pub fn tick_timers(&mut self, delta_ms: f64, host: &mut dyn RuntimeHost) -> Result<(), RuntimeError> {
-        let mut due: Vec<(String, String, Option<i64>)> = Vec::new();
-        for f in &mut self.forms {
-            if !f.loaded {
-                continue;
-            }
-            for c in &f.controls {
-                if c.control_type.eq_ignore_ascii_case("VB.Timer")
-                    && c.get_bool("enabled", true)
-                {
-                    let interval = c.get_i64("interval", 0);
-                    if interval > 0 {
-                        let acc = f.timer_accum_ms.entry(c.id).or_insert(0.0);
-                        *acc += delta_ms;
-                        if *acc >= interval as f64 {
-                            *acc -= interval as f64;
-                            due.push((f.name.clone(), c.name.clone(), c.index));
+        if self.in_timer_tick {
+            return Ok(());
+        }
+        self.in_timer_tick = true;
+        let res = (|| {
+            let mut due: Vec<(String, String, Option<i64>)> = Vec::new();
+            for f in &mut self.forms {
+                if !f.loaded {
+                    continue;
+                }
+                for c in &f.controls {
+                    if c.control_type.eq_ignore_ascii_case("VB.Timer")
+                        && c.get_bool("enabled", true)
+                    {
+                        let interval = c.get_i64("interval", 0);
+                        if interval > 0 {
+                            let acc = f.timer_accum_ms.entry(c.id).or_insert(0.0);
+                            *acc += delta_ms;
+                            if *acc >= interval as f64 {
+                                *acc -= interval as f64;
+                                due.push((f.name.clone(), c.name.clone(), c.index));
+                            }
                         }
                     }
                 }
             }
+            for (fname, cname, idx) in due {
+                self.fire_control_event(&fname, &cname, idx, "Timer", Vec::new(), host)?;
+            }
+            self.poll_async_controls(host)?;
+            Ok(())
+        })();
+        self.in_timer_tick = false;
+        res
+    }
+
+    pub fn has_active_console_background_work(&self) -> bool {
+        if self.ended {
+            return false;
         }
-        for (fname, cname, idx) in due {
-            self.fire_control_event(&fname, &cname, idx, "Timer", Vec::new(), host)?;
+        for f in &self.forms {
+            if !f.loaded {
+                continue;
+            }
+            let form_low = f.name.to_ascii_lowercase();
+            for c in &f.controls {
+                let ty = c.control_type.to_ascii_lowercase();
+                if ty == "vb.timer" && c.get_bool("enabled", true) && c.get_i64("interval", 0) > 0 {
+                    return true;
+                }
+                if (ty == "inetctlsobjects.inet" || ty == "inet")
+                    && self
+                        .net
+                        .inets
+                        .get(&(form_low.clone(), c.id))
+                        .is_some_and(|st| st.still_executing)
+                {
+                    return true;
+                }
+                if (ty == "mswinsocklib.winsock" || ty == "winsock")
+                    && self.net.winsocks.get(&(form_low.clone(), c.id)).is_some_and(
+                        |ws| ws.listener.is_some() || ws.stream.is_some() || ws.udp.is_some(),
+                    )
+                {
+                    return true;
+                }
+            }
         }
-        self.poll_async_controls(host)?;
+        false
+    }
+
+    pub fn run_console_loop(&mut self, host: &mut dyn RuntimeHost) -> Result<(), RuntimeError> {
+        let mut last = std::time::Instant::now();
+        while !self.ended && !host.should_abort() && self.has_active_console_background_work() {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            let delta_ms = last.elapsed().as_secs_f64() * 1000.0;
+            last = std::time::Instant::now();
+            self.tick_timers(delta_ms, host)?;
+        }
         Ok(())
     }
 
@@ -3140,6 +3208,10 @@ impl Vm {
                     }
                 }
                 "exitcode" => Ok(Variant::Long(self.exit_code)),
+                "env" => {
+                    let key = args.first().map(Variant::to_vb_string).unwrap_or_default();
+                    Ok(Variant::String(std::env::var(&key).unwrap_or_default()))
+                }
                 "sleep" => {
                     let mut rem = args
                         .first()
@@ -3236,6 +3308,9 @@ impl Vm {
                 )))
             }
             ObjectRef::Form(fname) => {
+                if low != "hide" && !self.form(&fname).is_some_and(|f| f.loaded) {
+                    self.load_form(&fname, host)?;
+                }
                 match low.as_str() {
                     "show" => {
                         self.show_form(&fname, host)?;
@@ -5159,6 +5234,14 @@ impl StdlibRuntimeContext for VmStdlibCtx<'_> {
     }
 
     fn do_events(&mut self) {
+        let now = std::time::Instant::now();
+        let delta_ms = self
+            .vm
+            .last_doevents_tick
+            .map(|prev| now.duration_since(prev).as_secs_f64() * 1000.0)
+            .unwrap_or(16.0);
+        self.vm.last_doevents_tick = Some(now);
+        let _ = self.vm.tick_timers(delta_ms, self.host);
         self.host.do_events();
     }
 

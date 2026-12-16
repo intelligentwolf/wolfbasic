@@ -1803,4 +1803,65 @@ End Sub
                 .contains("100 Miles = 160.9344 Kilometers")
         );
     }
+
+    #[test]
+    fn console_hidden_form_timer_and_data_service_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let svc_vbp = manifest_dir.join("../../examples/console_timer_service/HeartbeatService.vbp");
+        let svc_bundle = wb_compiler::compile_vbp_file(&svc_vbp).unwrap();
+        assert!(svc_bundle.is_console);
+        assert_eq!(svc_bundle.forms.len(), 1);
+
+        let mut vm = Vm::new(svc_bundle);
+        vm.set_command_args(vec![
+            "--interval=15".to_string(),
+            "--ticks=3".to_string(),
+            "--service=WolfMonTest".to_string(),
+        ]);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        // Hidden form stays loaded for Timer & Data, never becomes a visible window
+        assert_eq!(vm.visible_forms().count(), 0);
+        // Even calling Show on a Console project's form never makes it visible
+        vm.show_form("frmConsole", &mut host).unwrap();
+        assert_eq!(vm.visible_forms().count(), 0);
+
+        vm.run_console_loop(&mut host).unwrap();
+        assert_eq!(vm.exit_code, 0);
+        assert_eq!(vm.visible_forms().count(), 0);
+        assert!(
+            host.console_output
+                .iter()
+                .any(|l| l.contains("Completed 3 ticks. SQLite heartbeat count=3")),
+            "console output was: {:?}",
+            host.console_output
+        );
+
+        // Verify Console.Env reads process environment cleanly
+        let env_mod = r#"
+Attribute VB_Name = "modEnvTest"
+Option Explicit
+Public Sub Main()
+    Console.WriteLine "PATH_NONEMPTY=" & CStr(Console.Env("PATH") <> "")
+    Console.WriteLine "MISSING=" & CStr(Console.Env("WOLF_DEFINITELY_MISSING_VAR_XYZ") = "")
+End Sub
+"#;
+        let cm = parse_code_file(env_mod.as_bytes(), "modEnvTest.bas", false).unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                project_type: wb_syntax::ProjectType::Console,
+                name: "EnvTest".to_string(),
+                startup: "Sub Main".to_string(),
+                ..Default::default()
+            },
+            forms: Vec::new(),
+            modules: vec![("modEnvTest.bas".to_string(), cm)],
+            classes: Vec::new(),
+        })
+        .unwrap();
+        let mut vm_env = Vm::new(bundle);
+        let mut h_env = HeadlessHost::new();
+        vm_env.start(&mut h_env).unwrap();
+        assert_eq!(h_env.console_output, vec!["PATH_NONEMPTY=True", "MISSING=True"]);
+    }
 }

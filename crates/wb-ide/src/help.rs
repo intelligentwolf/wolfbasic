@@ -73,8 +73,9 @@ impl HelpWindowState {
                                 ui.strong("Standard Modules (.bas) & Console Applications");
                                 ui.label("• Hold shared Public Sub / Function procedures and Public variables.");
                                 ui.label("• Call directly or qualified as ModuleName.ProcName.");
-                                ui.label("• Create a Console Application (File -> New Console Application or Project Type = Console) to run Sub Main() with zero GUI windows.");
-                                ui.label("• Use Console.WriteLine, Console.Write, Console.WriteError, Console.ReadLine, Console.ArgCount, Console.Arg(i), Console.ExitCode, Console.Quit, and Command$.");
+                                ui.label("• Create a Console Application (File -> New Project... -> Console Application) to get Sub Main() + a hidden component Form (frmConsole, Visible = False) with zero GUI windows.");
+                                ui.label("• Drop Timer, Data, Inet, and Winsock controls on frmConsole; active timers & sockets run automatically in the headless event loop after Sub Main().");
+                                ui.label("• Use Console.WriteLine, Console.Write, Console.WriteError, Console.ReadLine, Console.ArgCount, Console.Arg(i), Console.Env(name), Environ$, Console.ExitCode, Console.Quit, and Command$.");
                                 ui.label("• Pressing F5 on a Console app runs inside the bottom Console tab with live stdin/stdout streaming.");
                                 ui.add_space(8.0);
                                 ui.strong("Class Modules (.cls)");

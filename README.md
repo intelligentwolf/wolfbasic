@@ -24,7 +24,7 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 - **VB6-Compatible Language, Modules & Classes**
   - Parses and compiles `.vbp`, `.frm`, `.bas`, and `.cls` files (including CP1252 and UTF-8 sources)
   - Standard Modules (`.bas`) with `Public` procedures, qualified `Module.Proc` calls, and `Sub Main` startup
-  - **Console Applications (`Type=Console`)** with zero GUI windows, terminal `Console.WriteLine` / `Console.ReadLine` / `Console.WriteError`, `Console.ArgCount` / `Console.Arg(i)` / `Command$`, and process `Console.ExitCode` / `Console.Quit`, plus an interactive bottom **Console** tab inside Wolf Basic Studio
+  - **Console Applications (`Type=Console`)** with zero GUI windows, a **New Project** template selector (`Sub Main` starter reading `Command$` / `Console.Arg` / `Environ$` / `Console.Env`), **hidden component forms (`frmConsole`, `Visible = False`)** for `VB.Timer`, `VB.Data`, `Inet`, and `Winsock` with automatic headless event pumping, terminal `Console.WriteLine` / `Console.ReadLine` / `Console.WriteError`, process `Console.ExitCode` / `Console.Quit`, and an interactive bottom **Console** tab inside Wolf Basic Studio
   - Class Modules (`.cls`) with `Property Get` / `Property Let` / `Property Set`, `Class_Initialize`, and deterministic `Class_Terminate`
   - Custom events (`Public Event ...`, `RaiseEvent ...`) and multicast `WithEvents` event sinks
   - Control arrays (`Index As Integer`), default control properties, `On Error` / `Err` handling, and VB6 file I/O
@@ -149,6 +149,7 @@ cargo test --workspace
 | [Console Hello](examples/console_hello/ConsoleHello.vbp) | Windowless Console app (`Type=Console`) reading `Console.Arg` / `Console.ReadLine` and `Command$` |
 | [Console Log Analyzer](examples/console_log_analyzer/LogAnalyzer.vbp) | Windowless CLI log analyzer using `.cls` class, VB6 file I/O, `Console.WriteError`, and `ExitCode` |
 | [Console Task Manager](examples/console_task_cli/TaskCli.vbp) | CLI + interactive REPL task manager with `.cls` persistence (`add`, `list`, `done`, `clear`) |
+| [Console Heartbeat Service](examples/console_timer_service/HeartbeatService.vbp) | Windowless Console service using hidden `frmConsole` (`VB.Timer` + `VB.Data` SQLite), CLI args & env vars |
 | [WolfPad Text Editor](examples/notepad_editor/WolfPad.vbp) | Desktop multi-line text editor with Open/Save `CommonDialog`, Find, live `StatusBar` stats & `QueryUnload` |
 | [Unit Converter](examples/unit_converter/UnitConverter.vbp) | Multi-category unit converter (Length, Temperature, Weight, Data Storage) with `ComboBox` & `ListBox` history |
 

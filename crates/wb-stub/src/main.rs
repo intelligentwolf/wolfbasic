@@ -34,7 +34,7 @@ fn main() {
         let mut vm = Vm::new(bundle);
         vm.set_command_args(args);
         let mut host = ConsoleHost::new();
-        if let Err(e) = vm.start(&mut host) {
+        if let Err(e) = vm.start(&mut host).and_then(|()| vm.run_console_loop(&mut host)) {
             eprintln!("Runtime error: {e}");
             std::process::exit(1);
         }

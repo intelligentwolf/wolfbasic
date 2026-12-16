@@ -92,12 +92,128 @@ fn cmd_new(args: &[String]) -> i32 {
     let vbp_path = dir.join(format!("{name}.vbp"));
     if is_console {
         let vbp_src = format!(
-            "Type=Console\nModule=modMain; modMain.bas\nStartup=\"Sub Main\"\nName=\"{name}\"\nTitle=\"{name}\"\nMajorVer=1\nMinorVer=0\nRevisionVer=0\n"
+            "Type=Console\nForm=frmConsole.frm\nModule=modMain; modMain.bas\nStartup=\"Sub Main\"\nName=\"{name}\"\nTitle=\"{name}\"\nMajorVer=1\nMinorVer=0\nRevisionVer=0\n"
         );
+        let frm_src = "\
+VERSION 5.00
+Begin VB.Form frmConsole
+   Caption         =   \"Console Components (Hidden)\"
+   ClientHeight    =   3600
+   ClientWidth     =   6000
+   Visible         =   0   'False
+   Begin VB.Timer tmrMain
+      Enabled         =   0   'False
+      Interval        =   1000
+      Left            =   480
+      Top             =   480
+   End
+   Begin VB.Data datMain
+      Caption         =   \"datMain\"
+      Connect         =   \"SQLite;\"
+      DatabaseName    =   \":memory:\"
+      Height          =   420
+      Left            =   1680
+      Top             =   480
+      Width           =   2400
+   End
+End
+Attribute VB_Name = \"frmConsole\"
+Option Explicit
+
+Private mTicks As Long
+
+Private Sub Form_Load()
+    mTicks = 0
+End Sub
+
+Private Sub tmrMain_Timer()
+    mTicks = mTicks + 1
+    Console.WriteLine \"[tmrMain tick #\" & CStr(mTicks) & \"] \" & Format$(Now, \"hh:nn:ss\")
+    If mTicks >= 3 Then
+        Console.WriteLine \"Timer finished 3 ticks — stopping console event loop.\"
+        tmrMain.Enabled = False
+    End If
+End Sub
+";
         let mod_src = format!(
-            "Attribute VB_Name = \"modMain\"\nOption Explicit\n\nPublic Sub Main()\n    Console.WriteLine \"Hello from {name}!\"\n    If Console.ArgCount > 0 Then\n        Console.WriteLine \"Command line: \" & Command$\n    End If\nEnd Sub\n"
+            "\
+Attribute VB_Name = \"modMain\"
+Option Explicit
+
+' Console Application Entry Point (Sub Main)
+' How to run:
+'   IDE:        Press F5 (output and stdin appear in the bottom Console tab)
+'   Terminal:   ./wolfbasic run {name}.vbp -- --name=Alice --timer
+'   Standalone: Build via Make Exe or `wb build`, then run: ./{name} --name=Alice --timer
+' Hidden component host:
+'   frmConsole stays invisible (Visible = False) and holds Timer / Data / Inet / Winsock controls.
+
+Private Function HasFlag(ByVal flagName As String) As Boolean
+    Dim i As Long
+    For i = 1 To Console.ArgCount
+        If LCase$(Console.Arg(i)) = LCase$(flagName) Then
+            HasFlag = True
+            Exit Function
+        End If
+    Next i
+End Function
+
+Private Function GetOption(ByVal keyName As String, ByVal defaultVal As String) As String
+    Dim i As Long
+    Dim a As String
+    Dim prefix As String
+    prefix = LCase$(keyName) & \"=\"
+    For i = 1 To Console.ArgCount
+        a = Console.Arg(i)
+        If LCase$(Left$(a, Len(prefix))) = prefix Then
+            GetOption = Mid$(a, Len(prefix) + 1)
+            Exit Function
+        End If
+        If LCase$(a) = LCase$(keyName) And i < Console.ArgCount Then
+            GetOption = Console.Arg(i + 1)
+            Exit Function
+        End If
+    Next i
+    GetOption = defaultVal
+End Function
+
+Public Sub Main()
+    Dim userName As String
+    Dim envUser As String
+    Dim envInterval As String
+    Dim intervalMs As Long
+
+    ' 1. Pick up system environment variables (Environ$ / Console.Env)
+    envUser = Environ$(\"USER\")
+    If envUser = \"\" Then envUser = Console.Env(\"USERNAME\")
+    If envUser = \"\" Then envUser = \"Developer\"
+    envInterval = Console.Env(\"WOLF_INTERVAL\")
+
+    ' 2. Pick up command-line variables (Command$, Console.Arg, GetOption, HasFlag)
+    userName = GetOption(\"--name\", envUser)
+    intervalMs = CLng(Val(GetOption(\"--interval\", IIf(envInterval <> \"\", envInterval, \"500\"))))
+    If intervalMs < 10 Then intervalMs = 500
+
+    Console.WriteLine \"=== {name} (Windowless Console App) ===\"
+    Console.WriteLine \"User: \" & userName & \" | Working dir: \" & CurDir$
+    Console.WriteLine \"Command$: \" & IIf(Command$ = \"\", \"(none)\", Command$)
+
+    ' 3. Load hidden component form (no window is ever shown)
+    Load frmConsole
+    If HasFlag(\"--timer\") Or Console.Env(\"WOLF_TIMER\") = \"1\" Then
+        Console.WriteLine \"Starting hidden frmConsole.tmrMain (interval=\" & CStr(intervalMs) & \"ms)...\"
+        frmConsole.tmrMain.Interval = intervalMs
+        frmConsole.tmrMain.Enabled = True
+    Else
+        Console.WriteLine \"Tip: pass --timer (or set WOLF_TIMER=1) to run the background Timer control.\"
+    End If
+
+    Console.ExitCode = 0
+End Sub
+"
         );
         if let Err(e) = std::fs::write(&vbp_path, vbp_src)
+            .and_then(|_| std::fs::write(dir.join("frmConsole.frm"), frm_src))
             .and_then(|_| std::fs::write(dir.join("modMain.bas"), mod_src))
         {
             eprintln!("Failed to write console project files: {e}");
@@ -193,10 +309,16 @@ fn cmd_run(args: &[String]) -> i32 {
     };
 
     if headless {
+        let is_console = bundle.is_console || bundle.forms.is_empty();
         let mut vm = Vm::new(bundle);
         vm.set_command_args(app_args);
         let mut host = HeadlessHost::new();
-        if let Err(e) = vm.start(&mut host) {
+        let res = if is_console {
+            vm.start(&mut host).and_then(|()| vm.run_console_loop(&mut host))
+        } else {
+            vm.start(&mut host)
+        };
+        if let Err(e) = res {
             eprintln!("Runtime error: {e}");
             return 1;
         }
@@ -214,7 +336,7 @@ fn cmd_run(args: &[String]) -> i32 {
         let mut vm = Vm::new(bundle);
         vm.set_command_args(app_args);
         let mut host = ConsoleHost::new();
-        if let Err(e) = vm.start(&mut host) {
+        if let Err(e) = vm.start(&mut host).and_then(|()| vm.run_console_loop(&mut host)) {
             eprintln!("Runtime error: {e}");
             return 1;
         }

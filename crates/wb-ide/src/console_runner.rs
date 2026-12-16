@@ -127,7 +127,11 @@ impl IdeConsoleRunner {
                 awaiting_input: host_awaiting,
                 clipboard: String::new(),
             };
-            let err = vm.start(&mut host).err().map(|e| e.to_string());
+            let err = vm
+                .start(&mut host)
+                .and_then(|()| vm.run_console_loop(&mut host))
+                .err()
+                .map(|e| e.to_string());
             let _ = event_tx.send(ConsoleEvent::Finished {
                 exit_code: vm.exit_code,
                 error: err,

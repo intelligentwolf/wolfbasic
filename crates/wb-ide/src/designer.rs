@@ -123,14 +123,19 @@ impl FormDesignerState {
                 let title_h = 26.0;
                 let outer_rect =
                     Rect::from_min_size(form_origin, Vec2::new(cw, ch + title_h));
-                let caption = entry
+                let raw_caption = entry
                     .form
                     .properties
                     .get("Caption")
                     .and_then(|v| v.as_str())
                     .unwrap_or(&entry.form.name);
+                let caption = if project.is_console() {
+                    format!("{raw_caption}  [Hidden at Runtime — Console Component Host]")
+                } else {
+                    raw_caption.to_string()
+                };
                 let client_rect =
-                    paint_form_design_chrome(ui.painter(), outer_rect, caption, theme);
+                    paint_form_design_chrome(ui.painter(), outer_rect, &caption, theme);
                 if let Some(bc) = entry
                     .form
                     .properties
