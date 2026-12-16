@@ -1,0 +1,8 @@
+2026-12-16 08:15:02 INFO  Wolf Basic daemon started on port 9000
+2026-12-16 08:15:04 INFO  Loaded configuration from wolf.toml
+2026-12-16 08:16:11 WARN  Slow SQL query (412ms) in analytics worker
+2026-12-16 08:17:45 ERROR Upstream connection refused at 10.0.4.12:3306
+2026-12-16 08:18:00 INFO  Retrying upstream connection...
+2026-12-16 08:18:01 INFO  Connection restored
+2026-12-16 08:19:22 WARN  High memory usage (84%)
+2026-12-16 08:20:09 ERROR Failed to archive batch #408: permission denied

@@ -1,0 +1,10 @@
+Type=Exe
+Form=frmConverter.frm
+Module=modConvert; modConvert.bas
+Startup="frmConverter"
+ExeName32="UnitConverter.exe"
+Name="UnitConverter"
+Title="Wolf Basic Unit Converter"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

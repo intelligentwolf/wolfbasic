@@ -10,7 +10,7 @@ pub mod vm;
 pub use error::RuntimeError;
 pub use forms::{DrawCommand, RuntimeControl, RuntimeForm};
 pub use value::{ObjectRef, Variant, VbArray, VbClassInstance, VbCollection, VbUdt};
-pub use vm::{HeadlessHost, RuntimeHost, Vm};
+pub use vm::{ConsoleHost, HeadlessHost, RuntimeHost, Vm};
 
 #[cfg(test)]
 mod tests {
@@ -1575,6 +1575,232 @@ End Sub
         assert_eq!(
             vm.form("frmData").unwrap().controls[lbl_idx].get_str("caption"),
             "Deleted. Count = 2"
+        );
+    }
+
+    #[test]
+    fn console_io_command_args_and_exit_code() {
+        let mod_src = r#"
+Attribute VB_Name = "modMain"
+Option Explicit
+
+Public Sub Main()
+    Console.Write "Prompt: "
+    Dim name As String
+    name = Console.ReadLine()
+    Console.WriteLine "Hi " & name
+    Console.WriteLine "Args=" & CStr(Console.ArgCount) & "|" & Console.Arg(1) & "|" & Command$
+    If Console.Arg(1) = "--fail" Then
+        Console.WriteError "fatal problem"
+        Console.Quit 42
+        Console.WriteLine "unreachable"
+    End If
+    Console.ExitCode = 7
+End Sub
+"#;
+        let cm = parse_code_file(mod_src.as_bytes(), "modMain.bas", false).unwrap();
+        let proj = VbProject {
+            project_type: wb_syntax::ProjectType::Console,
+            name: "ConsoleTest".to_string(),
+            startup: "Sub Main".to_string(),
+            ..Default::default()
+        };
+        let bundle = compile_project(&ProjectSources {
+            project: proj,
+            forms: Vec::new(),
+            modules: vec![("modMain.bas".to_string(), cm)],
+            classes: Vec::new(),
+        })
+        .unwrap();
+        assert!(bundle.is_console);
+        assert!(bundle.forms.is_empty());
+
+        let mut vm1 = Vm::new(bundle.clone());
+        vm1.set_command_args(vec!["alpha".to_string(), "beta".to_string()]);
+        let mut h1 = HeadlessHost::new();
+        h1.push_input_line("Shadow");
+        vm1.start(&mut h1).unwrap();
+        assert_eq!(vm1.exit_code, 7);
+        assert_eq!(
+            h1.console_output,
+            vec!["Prompt: Hi Shadow", "Args=2|alpha|alpha beta"]
+        );
+        assert!(h1.console_errors.is_empty());
+
+        let mut vm2 = Vm::new(bundle);
+        vm2.set_command_args(vec!["--fail".to_string()]);
+        let mut h2 = HeadlessHost::new();
+        h2.push_input_line("User");
+        vm2.start(&mut h2).unwrap();
+        assert_eq!(vm2.exit_code, 42);
+        assert!(vm2.ended);
+        assert_eq!(h2.console_errors, vec!["fatal problem"]);
+        assert!(!h2.console_output.iter().any(|l| l == "unreachable"));
+    }
+
+    #[test]
+    fn console_examples_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+
+        // 1. console_hello with arg & interactive stdin
+        let hello_vbp = manifest_dir.join("../../examples/console_hello/ConsoleHello.vbp");
+        let hello_bundle = wb_compiler::compile_vbp_file(&hello_vbp).unwrap();
+        assert!(hello_bundle.is_console);
+
+        let mut vm_hello = Vm::new(hello_bundle.clone());
+        vm_hello.set_command_args(vec!["Paul".to_string()]);
+        let mut h_hello = HeadlessHost::new();
+        vm_hello.start(&mut h_hello).unwrap();
+        assert_eq!(vm_hello.exit_code, 0);
+        assert!(
+            h_hello
+                .console_output
+                .iter()
+                .any(|l| l.contains("Hello, Paul!"))
+        );
+
+        let mut vm_hello_in = Vm::new(hello_bundle);
+        let mut h_hello_in = HeadlessHost::new();
+        h_hello_in.push_input_line("Watford");
+        vm_hello_in.start(&mut h_hello_in).unwrap();
+        assert!(
+            h_hello_in
+                .console_output
+                .iter()
+                .any(|l| l.contains("Welcome, Watford!"))
+        );
+
+        // 2. console_log_analyzer with sample.log and missing file
+        let log_vbp = manifest_dir.join("../../examples/console_log_analyzer/LogAnalyzer.vbp");
+        let sample_log = manifest_dir.join("../../examples/console_log_analyzer/sample.log");
+        let log_bundle = wb_compiler::compile_vbp_file(&log_vbp).unwrap();
+        assert!(log_bundle.is_console);
+
+        let mut vm_log = Vm::new(log_bundle.clone());
+        vm_log.set_command_args(vec![sample_log.display().to_string()]);
+        let mut h_log = HeadlessHost::new();
+        vm_log.start(&mut h_log).unwrap();
+        assert_eq!(vm_log.exit_code, 0);
+        assert!(
+            h_log
+                .console_output
+                .iter()
+                .any(|l| l.contains("Lines=8 | INFO=4 | WARN=2 | ERROR=2"))
+        );
+
+        let mut vm_log_missing = Vm::new(log_bundle);
+        vm_log_missing.set_command_args(vec!["/nonexistent/wolf_missing.log".to_string()]);
+        let mut h_log_missing = HeadlessHost::new();
+        vm_log_missing.start(&mut h_log_missing).unwrap();
+        assert_eq!(vm_log_missing.exit_code, 1);
+        assert!(!h_log_missing.console_errors.is_empty());
+
+        // 3. console_task_cli add/list/done with temp store
+        let task_vbp = manifest_dir.join("../../examples/console_task_cli/TaskCli.vbp");
+        let task_bundle = wb_compiler::compile_vbp_file(&task_vbp).unwrap();
+        assert!(task_bundle.is_console);
+
+        let store_path =
+            std::env::temp_dir().join(format!("wb_task_cli_{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&store_path);
+        let store_str = store_path.display().to_string();
+
+        let mut vm_add = Vm::new(task_bundle.clone());
+        vm_add.set_command_args(vec![
+            "--store".to_string(),
+            store_str.clone(),
+            "add".to_string(),
+            "Ship console mode".to_string(),
+        ]);
+        let mut h_add = HeadlessHost::new();
+        vm_add.start(&mut h_add).unwrap();
+        assert_eq!(vm_add.exit_code, 0);
+
+        let mut vm_done = Vm::new(task_bundle.clone());
+        vm_done.set_command_args(vec![
+            "--store".to_string(),
+            store_str.clone(),
+            "done".to_string(),
+            "1".to_string(),
+        ]);
+        let mut h_done = HeadlessHost::new();
+        vm_done.start(&mut h_done).unwrap();
+        assert_eq!(vm_done.exit_code, 0);
+
+        let mut vm_list = Vm::new(task_bundle);
+        vm_list.set_command_args(vec![
+            "--store".to_string(),
+            store_str,
+            "list".to_string(),
+        ]);
+        let mut h_list = HeadlessHost::new();
+        vm_list.start(&mut h_list).unwrap();
+        assert_eq!(
+            h_list.console_output,
+            vec!["1. [x] Ship console mode"]
+        );
+        let _ = std::fs::remove_file(&store_path);
+    }
+
+    #[test]
+    fn new_gui_examples_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+
+        // 1. WolfPad text editor
+        let pad_vbp = manifest_dir.join("../../examples/notepad_editor/WolfPad.vbp");
+        let pad_bundle = wb_compiler::compile_vbp_file(&pad_vbp).unwrap();
+        assert!(!pad_bundle.is_console);
+
+        let mut vm_pad = Vm::new(pad_bundle);
+        let mut h_pad = HeadlessHost::new();
+        vm_pad.start(&mut h_pad).unwrap();
+        vm_pad
+            .fire_control_event("frmEditor", "cmdUpper", None, "Click", Vec::new(), &mut h_pad)
+            .unwrap();
+        let body_idx = vm_pad
+            .form("frmEditor")
+            .unwrap()
+            .find_control_idx("txtBody", None)
+            .unwrap();
+        assert!(
+            vm_pad.form("frmEditor").unwrap().controls[body_idx]
+                .get_str("text")
+                .contains("WELCOME TO WOLFPAD!")
+        );
+        // MsgBox vbYesNoCancel with reply 2 (vbCancel) blocks close
+        h_pad.msg_box_reply = 2;
+        assert!(!vm_pad.unload_form_with_mode("frmEditor", 0, &mut h_pad).unwrap());
+        // Pressing New resets IsDirty so close succeeds
+        vm_pad
+            .fire_control_event("frmEditor", "cmdNew", None, "Click", Vec::new(), &mut h_pad)
+            .unwrap();
+        assert!(vm_pad.unload_form_with_mode("frmEditor", 0, &mut h_pad).unwrap());
+
+        // 2. Unit Converter
+        let conv_vbp = manifest_dir.join("../../examples/unit_converter/UnitConverter.vbp");
+        let conv_bundle = wb_compiler::compile_vbp_file(&conv_vbp).unwrap();
+        assert!(!conv_bundle.is_console);
+
+        let mut vm_conv = Vm::new(conv_bundle);
+        let mut h_conv = HeadlessHost::new();
+        vm_conv.start(&mut h_conv).unwrap();
+        let res_idx = vm_conv
+            .form("frmConverter")
+            .unwrap()
+            .find_control_idx("lblResult", None)
+            .unwrap();
+        assert!(
+            vm_conv.form("frmConverter").unwrap().controls[res_idx]
+                .get_str("caption")
+                .contains("100 Kilometers = 62.1371 Miles")
+        );
+        vm_conv
+            .fire_control_event("frmConverter", "cmdSwap", None, "Click", Vec::new(), &mut h_conv)
+            .unwrap();
+        assert!(
+            vm_conv.form("frmConverter").unwrap().controls[res_idx]
+                .get_str("caption")
+                .contains("100 Miles = 160.9344 Kilometers")
         );
     }
 }

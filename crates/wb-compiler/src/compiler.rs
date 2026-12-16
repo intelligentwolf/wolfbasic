@@ -101,6 +101,7 @@ pub fn compile_single_bas_file(bas_path: &Path) -> Result<ProgramBundle, Compile
         .unwrap_or_else(|| "Module1.bas".to_string());
     let cm = parse_code_file(&bytes, &fname, false)?;
     let project = VbProject {
+        project_type: wb_syntax::ProjectType::Console,
         name: cm.name.clone(),
         title: cm.name.clone(),
         startup: "Sub Main".to_string(),
@@ -349,15 +350,38 @@ pub fn compile_project(sources: &ProjectSources) -> Result<ProgramBundle, Compil
         });
     }
 
-    let startup = if sources.project.startup.eq_ignore_ascii_case("Sub Main") {
+    let is_console = sources.project.project_type == wb_syntax::ProjectType::Console
+        || (sources.forms.is_empty()
+            && sources.project.startup.eq_ignore_ascii_case("Sub Main"));
+
+    let startup = if is_console || sources.project.startup.eq_ignore_ascii_case("Sub Main") {
         StartupTarget::SubMain
     } else {
         StartupTarget::Form(sources.project.startup.clone())
     };
 
+    if sources.project.project_type == wb_syntax::ProjectType::Console {
+        let has_sub_main = compiled_procs.iter().any(|p| {
+            matches!(p.owner, ProcOwner::Module(_)) && p.name.eq_ignore_ascii_case("Main")
+        });
+        if !has_sub_main {
+            let err_file = compiled_modules
+                .first()
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| sources.project.name.clone());
+            return Err(CompileError::new(
+                err_file,
+                1,
+                1,
+                "Console application requires a `Sub Main()` procedure in a standard module (.bas)",
+            ));
+        }
+    }
+
     Ok(ProgramBundle {
         project_name: sources.project.name.clone(),
         project_title: sources.project.title.clone(),
+        is_console,
         startup,
         forms: compiled_forms,
         modules: compiled_modules,
@@ -2103,7 +2127,7 @@ impl<'a> ProcCompiler<'a> {
 }
 
 fn is_builtin_object(low: &str) -> bool {
-    matches!(low, "err" | "debug" | "app" | "screen" | "clipboard")
+    matches!(low, "err" | "debug" | "app" | "screen" | "clipboard" | "console")
 }
 
 fn is_builtin_func(low: &str) -> bool {
@@ -2122,6 +2146,8 @@ fn is_builtin_func(low: &str) -> bool {
             | "chr$"
             | "cint"
             | "clng"
+            | "command"
+            | "command$"
             | "cos"
             | "createobject"
             | "csng"

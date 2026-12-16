@@ -1,6 +1,7 @@
 mod app;
 mod autocomplete;
 mod code_editor;
+mod console_runner;
 mod designer;
 mod help;
 mod immediate;

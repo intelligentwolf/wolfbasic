@@ -1,0 +1,9 @@
+Type=Console
+Module=modMain; modMain.bas
+Class=clsTaskStore; clsTaskStore.cls
+Startup="Sub Main"
+Name="TaskCli"
+Title="Wolf Basic Console Task Manager"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

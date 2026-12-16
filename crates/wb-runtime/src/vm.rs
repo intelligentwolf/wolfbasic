@@ -28,6 +28,22 @@ pub trait RuntimeHost {
     fn clipboard_get_text(&mut self) -> String;
     fn clipboard_set_text(&mut self, text: &str);
     fn on_end(&mut self);
+    fn console_write(&mut self, text: &str) {
+        self.debug_print(text);
+    }
+    fn console_write_line(&mut self, text: &str) {
+        self.debug_print(text);
+    }
+    fn console_write_error(&mut self, text: &str) {
+        self.debug_print(text);
+    }
+    fn console_read_line(&mut self) -> Option<String> {
+        None
+    }
+    fn console_clear(&mut self) {}
+    fn should_abort(&self) -> bool {
+        false
+    }
     fn common_dialog_open(
         &mut self,
         _filter: &str,
@@ -52,6 +68,10 @@ pub trait RuntimeHost {
 #[derive(Debug, Default)]
 pub struct HeadlessHost {
     pub debug_output: Vec<String>,
+    pub console_output: Vec<String>,
+    pub console_errors: Vec<String>,
+    pub console_input_queue: VecDeque<String>,
+    stdout_line_open: bool,
     pub msg_boxes: Vec<(String, i64, String)>,
     pub msg_box_reply: i64,
     pub input_box_reply: Option<String>,
@@ -66,6 +86,10 @@ impl HeadlessHost {
             msg_box_reply: 1, // vbOK
             ..Default::default()
         }
+    }
+
+    pub fn push_input_line(&mut self, line: impl Into<String>) {
+        self.console_input_queue.push_back(line.into());
     }
 }
 
@@ -84,6 +108,45 @@ impl RuntimeHost for HeadlessHost {
 
     fn debug_print(&mut self, text: &str) {
         self.debug_output.push(text.to_string());
+    }
+
+    fn console_write(&mut self, text: &str) {
+        if self.stdout_line_open {
+            if let Some(last) = self.console_output.last_mut() {
+                last.push_str(text);
+            } else {
+                self.console_output.push(text.to_string());
+            }
+        } else {
+            self.console_output.push(text.to_string());
+        }
+        self.stdout_line_open = true;
+    }
+
+    fn console_write_line(&mut self, text: &str) {
+        if self.stdout_line_open {
+            if let Some(last) = self.console_output.last_mut() {
+                last.push_str(text);
+            } else {
+                self.console_output.push(text.to_string());
+            }
+            self.stdout_line_open = false;
+        } else {
+            self.console_output.push(text.to_string());
+        }
+    }
+
+    fn console_write_error(&mut self, text: &str) {
+        self.console_errors.push(text.to_string());
+    }
+
+    fn console_read_line(&mut self) -> Option<String> {
+        self.console_input_queue.pop_front()
+    }
+
+    fn console_clear(&mut self) {
+        self.console_output.clear();
+        self.stdout_line_open = false;
     }
 
     fn beep(&mut self) {}
@@ -120,6 +183,101 @@ impl RuntimeHost for HeadlessHost {
         _default_name: &str,
     ) -> Option<String> {
         self.common_dialog_reply.clone()
+    }
+}
+
+/// Pure terminal host for windowless Wolf Basic console applications.
+#[derive(Debug, Default)]
+pub struct ConsoleHost {
+    pub clipboard: String,
+    pub ended: bool,
+}
+
+impl ConsoleHost {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl RuntimeHost for ConsoleHost {
+    fn msg_box(&mut self, prompt: &str, buttons: i64, title: &str) -> i64 {
+        if title.is_empty() {
+            println!("{prompt}");
+        } else {
+            println!("[{title}] {prompt}");
+        }
+        let _ = std::io::stdout().flush();
+        if (buttons & 0x0F) == 4 { 6 } else { 1 }
+    }
+
+    fn input_box(&mut self, prompt: &str, _title: &str, default: &str) -> String {
+        if default.is_empty() {
+            print!("{prompt}: ");
+        } else {
+            print!("{prompt} [{default}]: ");
+        }
+        let _ = std::io::stdout().flush();
+        match self.console_read_line() {
+            Some(line) if !line.is_empty() => line,
+            _ => default.to_string(),
+        }
+    }
+
+    fn debug_print(&mut self, text: &str) {
+        println!("{text}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn console_write(&mut self, text: &str) {
+        print!("{text}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn console_write_line(&mut self, text: &str) {
+        println!("{text}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn console_write_error(&mut self, text: &str) {
+        eprintln!("{text}");
+        let _ = std::io::stderr().flush();
+    }
+
+    fn console_read_line(&mut self) -> Option<String> {
+        let mut buf = String::new();
+        match std::io::stdin().read_line(&mut buf) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => {
+                while buf.ends_with('\n') || buf.ends_with('\r') {
+                    buf.pop();
+                }
+                Some(buf)
+            }
+        }
+    }
+
+    fn console_clear(&mut self) {
+        print!("\x1B[2J\x1B[1;1H");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn beep(&mut self) {
+        print!("\x07");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn do_events(&mut self) {}
+
+    fn clipboard_get_text(&mut self) -> String {
+        self.clipboard.clone()
+    }
+
+    fn clipboard_set_text(&mut self, text: &str) {
+        self.clipboard = text.to_string();
+    }
+
+    fn on_end(&mut self) {
+        self.ended = true;
     }
 }
 
@@ -209,6 +367,8 @@ pub struct Vm {
     pub net: NetManager,
     pub data: DataManager,
     pub dirty_bound_controls: HashSet<(String, usize)>,
+    pub command_args: Vec<String>,
+    pub exit_code: i32,
 }
 
 impl Vm {
@@ -263,7 +423,13 @@ impl Vm {
             net: NetManager::default(),
             data: DataManager::default(),
             dirty_bound_controls: HashSet::new(),
+            command_args: Vec::new(),
+            exit_code: 0,
         }
+    }
+
+    pub fn set_command_args(&mut self, args: Vec<String>) {
+        self.command_args = args;
     }
 
     pub fn form(&self, name: &str) -> Option<&RuntimeForm> {
@@ -1634,6 +1800,11 @@ impl Vm {
             let step_res: Result<Option<Frame>, RuntimeError> = (|| {
                 match op {
                     Op::StmtBoundary { line: sline, next_stmt_pc } => {
+                        if host.should_abort() {
+                            self.ended = true;
+                            host.on_end();
+                            return Ok(None);
+                        }
                         let f = &mut frames[frame_idx];
                         if !f.in_error_handler {
                             f.last_err_stmt_pc = pc;
@@ -2479,6 +2650,7 @@ impl Vm {
             "app" => return Ok(Variant::Object(Some(ObjectRef::AppObj))),
             "screen" => return Ok(Variant::Object(Some(ObjectRef::ScreenObj))),
             "clipboard" => return Ok(Variant::Object(Some(ObjectRef::ClipboardObj))),
+            "console" => return Ok(Variant::Object(Some(ObjectRef::ConsoleObj))),
             _ => {}
         }
 
@@ -2929,6 +3101,69 @@ impl Vm {
                     Ok(Variant::Empty)
                 }
                 _ => Ok(Variant::Empty),
+            },
+            ObjectRef::ConsoleObj => match low.as_str() {
+                "writeline" | "print" => {
+                    let text: Vec<String> = args.iter().map(Variant::to_vb_string).collect();
+                    host.console_write_line(&text.join(" "));
+                    Ok(Variant::Empty)
+                }
+                "write" => {
+                    let text: Vec<String> = args.iter().map(Variant::to_vb_string).collect();
+                    host.console_write(&text.join(""));
+                    Ok(Variant::Empty)
+                }
+                "writeerror" | "errorwriteline" => {
+                    let text: Vec<String> = args.iter().map(Variant::to_vb_string).collect();
+                    host.console_write_error(&text.join(" "));
+                    Ok(Variant::Empty)
+                }
+                "readline" => Ok(Variant::String(
+                    host.console_read_line().unwrap_or_default(),
+                )),
+                "clear" => {
+                    host.console_clear();
+                    Ok(Variant::Empty)
+                }
+                "argcount" => Ok(Variant::Long(self.command_args.len() as i32)),
+                "arg" => {
+                    let idx = args.first().and_then(|v| v.to_i64().ok()).unwrap_or(0);
+                    if idx == 0 {
+                        let exe = std::env::args()
+                            .next()
+                            .unwrap_or_else(|| self.bundle.project_name.clone());
+                        Ok(Variant::String(exe))
+                    } else if idx > 0 && ((idx - 1) as usize) < self.command_args.len() {
+                        Ok(Variant::String(self.command_args[(idx - 1) as usize].clone()))
+                    } else {
+                        Ok(Variant::String(String::new()))
+                    }
+                }
+                "exitcode" => Ok(Variant::Long(self.exit_code)),
+                "sleep" => {
+                    let mut rem = args
+                        .first()
+                        .and_then(|v| v.to_i64().ok())
+                        .unwrap_or(0)
+                        .max(0) as u64;
+                    while rem > 0 && !host.should_abort() {
+                        let step = rem.min(50);
+                        std::thread::sleep(std::time::Duration::from_millis(step));
+                        rem -= step;
+                    }
+                    Ok(Variant::Empty)
+                }
+                "quit" => {
+                    if let Some(code) = args.first() {
+                        self.exit_code = code.to_long().unwrap_or(0);
+                    }
+                    self.ended = true;
+                    host.on_end();
+                    Ok(Variant::Empty)
+                }
+                _ => Err(RuntimeError::invalid_proc_call(format!(
+                    "Unknown Console member `{member}`"
+                ))),
             },
             ObjectRef::Collection(col) => match low.as_str() {
                 "count" => Ok(Variant::Long(col.borrow().items.len() as i32)),
@@ -4552,6 +4787,11 @@ impl Vm {
                 "source" => self.err.source = val.to_vb_string(),
                 _ => {}
             },
+            ObjectRef::ConsoleObj => {
+                if low == "exitcode" {
+                    self.exit_code = val.to_long()?;
+                }
+            }
             ObjectRef::Class(inst) => {
                 let class_name = inst.borrow().class_name.clone();
                 if let Some(pid) = self
@@ -5014,6 +5254,10 @@ impl StdlibRuntimeContext for VmStdlibCtx<'_> {
             }
         }
         self.vm.dir_entries.pop_front().unwrap_or_default()
+    }
+
+    fn command_line(&self) -> String {
+        self.vm.command_args.join(" ")
     }
 }
 

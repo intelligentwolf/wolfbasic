@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use wb_compiler::{ProgramBundle, compile_single_bas_file, compile_vbp_file};
 use wb_runtime::bundle_io::pack_executable;
-use wb_runtime::{HeadlessHost, Vm};
+use wb_runtime::{ConsoleHost, HeadlessHost, Vm};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -11,6 +11,7 @@ fn main() {
     }
 
     let code = match args[0].as_str() {
+        "new" => cmd_new(&args[1..]),
         "check" => cmd_check(&args[1..]),
         "run" => cmd_run(&args[1..]),
         "build" => cmd_build(&args[1..]),
@@ -43,13 +44,82 @@ fn print_usage() {
         "Wolf Basic CLI (wb) {}\n\
          Copyright (c) 2026 IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP\n\n\
          Usage:\n\
+         \twb new <Name> [--console|--gui] [-o <dir>]\n\
          \twb check <project.vbp|module.bas>\n\
-         \twb run <project.vbp|module.bas> [--headless]\n\
+         \twb run <project.vbp|module.bas> [--headless] [-- <args...>]\n\
          \twb build <project.vbp|module.bas> [-o <output_binary>]\n\
          \twb --version\n\
          \twb --help",
         env!("CARGO_PKG_VERSION")
     );
+}
+
+fn cmd_new(args: &[String]) -> i32 {
+    let Some(name) = args.first().filter(|s| !s.starts_with('-')) else {
+        eprintln!("Missing project name for `wb new <Name> [--console|--gui] [-o <dir>]`");
+        return 2;
+    };
+    let mut is_console = false;
+    let mut out_dir: Option<PathBuf> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--console" | "-c" => {
+                is_console = true;
+                i += 1;
+            }
+            "--gui" | "--windowed" => {
+                is_console = false;
+                i += 1;
+            }
+            "-o" if i + 1 < args.len() => {
+                out_dir = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            other => {
+                eprintln!("Unknown option `{other}` for `wb new`");
+                return 2;
+            }
+        }
+    }
+
+    let dir = out_dir.unwrap_or_else(|| PathBuf::from(name));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("Failed to create `{}`: {e}", dir.display());
+        return 1;
+    }
+
+    let vbp_path = dir.join(format!("{name}.vbp"));
+    if is_console {
+        let vbp_src = format!(
+            "Type=Console\nModule=modMain; modMain.bas\nStartup=\"Sub Main\"\nName=\"{name}\"\nTitle=\"{name}\"\nMajorVer=1\nMinorVer=0\nRevisionVer=0\n"
+        );
+        let mod_src = format!(
+            "Attribute VB_Name = \"modMain\"\nOption Explicit\n\nPublic Sub Main()\n    Console.WriteLine \"Hello from {name}!\"\n    If Console.ArgCount > 0 Then\n        Console.WriteLine \"Command line: \" & Command$\n    End If\nEnd Sub\n"
+        );
+        if let Err(e) = std::fs::write(&vbp_path, vbp_src)
+            .and_then(|_| std::fs::write(dir.join("modMain.bas"), mod_src))
+        {
+            eprintln!("Failed to write console project files: {e}");
+            return 1;
+        }
+        println!("Created console Wolf Basic project: {}", vbp_path.display());
+    } else {
+        let vbp_src = format!(
+            "Type=Exe\nForm=Form1.frm\nStartup=\"Form1\"\nName=\"{name}\"\nTitle=\"{name}\"\nMajorVer=1\nMinorVer=0\nRevisionVer=0\n"
+        );
+        let frm_src = format!(
+            "VERSION 5.00\nBegin VB.Form Form1\n   Caption         =   \"{name}\"\n   ClientHeight    =   3600\n   ClientWidth     =   5400\nEnd\nAttribute VB_Name = \"Form1\"\nOption Explicit\n\nPrivate Sub Form_Load()\n    Debug.Print \"Loaded {name}\"\nEnd Sub\n"
+        );
+        if let Err(e) = std::fs::write(&vbp_path, vbp_src)
+            .and_then(|_| std::fs::write(dir.join("Form1.frm"), frm_src))
+        {
+            eprintln!("Failed to write windowed project files: {e}");
+            return 1;
+        }
+        println!("Created windowed Wolf Basic project: {}", vbp_path.display());
+    }
+    0
 }
 
 fn compile_target(path: &Path) -> Result<ProgramBundle, String> {
@@ -75,9 +145,11 @@ fn cmd_check(args: &[String]) -> i32 {
     };
     match compile_target(Path::new(path)) {
         Ok(bundle) => {
+            let mode = if bundle.is_console { "Console" } else { "Windowed" };
             println!(
-                "OK: `{}` ({} forms, {} modules, {} classes, {} procedures)",
+                "OK: `{}` [{}] ({} forms, {} modules, {} classes, {} procedures)",
                 bundle.project_name,
+                mode,
                 bundle.forms.len(),
                 bundle.modules.len(),
                 bundle.classes.len(),
@@ -97,7 +169,21 @@ fn cmd_run(args: &[String]) -> i32 {
         eprintln!("Missing input path for `wb run`");
         return 2;
     };
-    let headless = args.iter().any(|a| a == "--headless");
+    let mut headless = false;
+    let mut app_args = Vec::new();
+    let mut passthrough = false;
+    for a in &args[1..] {
+        if passthrough {
+            app_args.push(a.clone());
+        } else if a == "--" {
+            passthrough = true;
+        } else if a == "--headless" {
+            headless = true;
+        } else {
+            app_args.push(a.clone());
+        }
+    }
+
     let bundle = match compile_target(Path::new(path)) {
         Ok(b) => b,
         Err(e) => {
@@ -106,19 +192,35 @@ fn cmd_run(args: &[String]) -> i32 {
         }
     };
 
-    if headless || bundle.forms.is_empty() {
+    if headless {
         let mut vm = Vm::new(bundle);
+        vm.set_command_args(app_args);
         let mut host = HeadlessHost::new();
         if let Err(e) = vm.start(&mut host) {
             eprintln!("Runtime error: {e}");
             return 1;
         }
+        for line in &host.console_output {
+            println!("{line}");
+        }
+        for line in &host.console_errors {
+            eprintln!("{line}");
+        }
         for line in &host.debug_output {
             println!("{line}");
         }
-        0
+        vm.exit_code
+    } else if bundle.is_console || bundle.forms.is_empty() {
+        let mut vm = Vm::new(bundle);
+        vm.set_command_args(app_args);
+        let mut host = ConsoleHost::new();
+        if let Err(e) = vm.start(&mut host) {
+            eprintln!("Runtime error: {e}");
+            return 1;
+        }
+        vm.exit_code
     } else {
-        if let Err(e) = wb_ui::run_bundle_native(bundle) {
+        if let Err(e) = wb_ui::run_bundle_native_with_args(bundle, app_args) {
             eprintln!("GUI error: {e}");
             return 1;
         }

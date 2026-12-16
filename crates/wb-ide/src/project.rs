@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use wb_compiler::ProjectSources;
 use wb_syntax::events::{find_event_sig, format_event_params};
 use wb_syntax::{
-    CodeModuleFile, ControlDef, FormDef, NamedModuleRef, PropValue, VbProject, parse_code_file,
-    parse_frm, parse_vbp, px_to_twips, serialize_frm, serialize_vbp,
+    CodeModuleFile, ControlDef, FormDef, NamedModuleRef, ProjectType, PropValue, VbProject,
+    parse_code_file, parse_frm, parse_vbp, px_to_twips, serialize_frm, serialize_vbp,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +108,82 @@ End Sub
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             project_dirty: false,
+        }
+    }
+
+    pub fn new_console_starter() -> Self {
+        let code = "\
+Option Explicit
+
+Public Sub Main()
+    Console.WriteLine \"=== Wolf Basic Console Application ===\"
+    If Console.ArgCount > 0 Then
+        Console.WriteLine \"Arguments (\" & CStr(Console.ArgCount) & \"): \" & Command$
+    Else
+        Console.Write \"Enter your name: \"
+        Dim name As String
+        name = Console.ReadLine()
+        If Trim$(name) = \"\" Then
+            name = \"Developer\"
+        End If
+        Console.WriteLine \"Hello, \" & name & \"!\"
+    End If
+    Console.WriteLine \"Working directory: \" & CurDir$
+End Sub
+"
+        .to_string();
+
+        let module = CodeModuleFile {
+            name: "modMain".to_string(),
+            is_class: false,
+            attributes: vec![("VB_Name".to_string(), "\"modMain\"".to_string())],
+            code,
+            code_start_line: 1,
+        };
+
+        let project = VbProject {
+            project_type: ProjectType::Console,
+            name: "WolfConsole1".to_string(),
+            title: "Wolf Basic Console App".to_string(),
+            startup: "Sub Main".to_string(),
+            modules: vec![NamedModuleRef {
+                name: "modMain".to_string(),
+                path: "modMain.bas".to_string(),
+            }],
+            ..Default::default()
+        };
+
+        Self {
+            root_dir: None,
+            vbp_path: None,
+            project,
+            forms: Vec::new(),
+            modules: vec![IdeCodeEntry {
+                rel_path: "modMain.bas".to_string(),
+                module,
+                dirty: false,
+            }],
+            classes: Vec::new(),
+            active: Some(ActiveItem::Module(0)),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            project_dirty: false,
+        }
+    }
+
+    pub fn is_console(&self) -> bool {
+        self.project.project_type.is_console()
+    }
+
+    pub fn fallback_active(&self) -> Option<ActiveItem> {
+        if !self.forms.is_empty() {
+            Some(ActiveItem::Form(0))
+        } else if !self.modules.is_empty() {
+            Some(ActiveItem::Module(0))
+        } else if !self.classes.is_empty() {
+            Some(ActiveItem::Class(0))
+        } else {
+            None
         }
     }
 
@@ -648,6 +724,27 @@ mod tests {
 
         proj.save_to_dir(&dir).expect("re-save_to_dir");
         assert!(!proj.is_dirty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn console_starter_save_and_reopen_round_trip() {
+        let mut proj = IdeProject::new_console_starter();
+        assert!(proj.is_console());
+        assert!(proj.forms.is_empty());
+        assert_eq!(proj.modules.len(), 1);
+        assert_eq!(proj.project.startup, "Sub Main");
+
+        let dir = std::env::temp_dir().join(format!("wb_proj_console_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        proj.save_to_dir(&dir).expect("save console starter");
+        let vbp_path = proj.vbp_path.clone().expect("vbp_path");
+        let reopened = IdeProject::open_vbp(&vbp_path).expect("reopen console starter");
+        assert!(reopened.is_console());
+        assert!(reopened.forms.is_empty());
+        assert_eq!(reopened.modules.len(), 1);
+        assert_eq!(reopened.project.startup, "Sub Main");
+        assert_eq!(reopened.active, Some(ActiveItem::Module(0)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

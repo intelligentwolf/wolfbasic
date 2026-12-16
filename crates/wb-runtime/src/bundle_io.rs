@@ -147,6 +147,7 @@ mod tests {
         let bundle = ProgramBundle {
             project_name: "PackTest".to_string(),
             project_title: "Pack Test".to_string(),
+            is_console: true,
             startup: StartupTarget::SubMain,
             forms: Vec::new(),
             modules: Vec::new(),

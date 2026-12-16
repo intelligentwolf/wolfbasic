@@ -180,4 +180,34 @@ End Sub
         );
         assert_eq!(format_event_params("", true), "Index As Integer");
     }
+
+    #[test]
+    fn vbp_console_round_trip() {
+        let sample = "\
+Type=Console
+Module=modMain; modMain.bas
+Startup=\"Sub Main\"
+Command32=\"--verbose hello\"
+Name=\"ConsoleApp\"
+Title=\"Wolf Console Tool\"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
+";
+        let parsed = parse_vbp(sample.as_bytes(), "ConsoleApp.vbp").unwrap();
+        assert_eq!(parsed.project_type, ProjectType::Console);
+        assert!(parsed.project_type.is_console());
+        assert!(parsed.forms.is_empty());
+        assert_eq!(parsed.modules.len(), 1);
+        assert_eq!(parsed.startup, "Sub Main");
+        assert_eq!(parsed.command_args, "--verbose hello");
+
+        let re = serialize_vbp(&parsed);
+        let reparsed = parse_vbp(re.as_bytes(), "ConsoleApp.vbp").unwrap();
+        assert_eq!(parsed, reparsed);
+
+        let omitted_startup = "Type=Console\nModule=modMain; modMain.bas\nName=\"NoStartup\"\n";
+        let p2 = parse_vbp(omitted_startup.as_bytes(), "NoStartup.vbp").unwrap();
+        assert_eq!(p2.startup, "Sub Main");
+    }
 }

@@ -24,6 +24,7 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 - **VB6-Compatible Language, Modules & Classes**
   - Parses and compiles `.vbp`, `.frm`, `.bas`, and `.cls` files (including CP1252 and UTF-8 sources)
   - Standard Modules (`.bas`) with `Public` procedures, qualified `Module.Proc` calls, and `Sub Main` startup
+  - **Console Applications (`Type=Console`)** with zero GUI windows, terminal `Console.WriteLine` / `Console.ReadLine` / `Console.WriteError`, `Console.ArgCount` / `Console.Arg(i)` / `Command$`, and process `Console.ExitCode` / `Console.Quit`, plus an interactive bottom **Console** tab inside Wolf Basic Studio
   - Class Modules (`.cls`) with `Property Get` / `Property Let` / `Property Set`, `Class_Initialize`, and deterministic `Class_Terminate`
   - Custom events (`Public Event ...`, `RaiseEvent ...`) and multicast `WithEvents` event sinks
   - Control arrays (`Index As Integer`), default control properties, `On Error` / `Err` handling, and VB6 file I/O
@@ -102,6 +103,9 @@ From the repository root:
 # Launch Wolf Basic Studio IDE (auto-builds release binaries if needed)
 ./wolfbasic
 
+# Scaffold a new Console (no windows) or Windowed project
+./wolfbasic new MyTool --console
+
 # Open an existing VB6-compatible project directly in the IDE
 ./wolfbasic examples/data_binding_demo/DataDemo.vbp
 
@@ -142,6 +146,11 @@ cargo test --workspace
 | [Events & WithEvents Demo](examples/events_demo/EventsDemo.vbp) | Keyboard (`KeyPreview`), `Validate`, `QueryUnload`, `.bas` modules, and `.cls` custom `WithEvents` |
 | [Grids, Views & Network Demo](examples/net_grid_demo/NetGridDemo.vbp) | `MSFlexGrid`, `DataGrid`, `ListView`, `TreeView`, `TabStrip`, `StatusBar`, `ProgressBar`, `CommonDialog` |
 | [Data Binding Demo](examples/data_binding_demo/DataDemo.vbp) | `VB.Data` control with SQLite CRUD, bound `DataGrid`, `TextBox`, and `CheckBox` |
+| [Console Hello](examples/console_hello/ConsoleHello.vbp) | Windowless Console app (`Type=Console`) reading `Console.Arg` / `Console.ReadLine` and `Command$` |
+| [Console Log Analyzer](examples/console_log_analyzer/LogAnalyzer.vbp) | Windowless CLI log analyzer using `.cls` class, VB6 file I/O, `Console.WriteError`, and `ExitCode` |
+| [Console Task Manager](examples/console_task_cli/TaskCli.vbp) | CLI + interactive REPL task manager with `.cls` persistence (`add`, `list`, `done`, `clear`) |
+| [WolfPad Text Editor](examples/notepad_editor/WolfPad.vbp) | Desktop multi-line text editor with Open/Save `CommonDialog`, Find, live `StatusBar` stats & `QueryUnload` |
+| [Unit Converter](examples/unit_converter/UnitConverter.vbp) | Multi-category unit converter (Length, Temperature, Weight, Data Storage) with `ComboBox` & `ListBox` history |
 
 ---
 

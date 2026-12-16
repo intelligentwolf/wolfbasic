@@ -1,4 +1,5 @@
 use crate::code_editor::{CodeEditorState, EditorCommand};
+use crate::console_runner::{ConsoleEvent, IdeConsoleRunner, split_command_args};
 use crate::designer::{DesignerAction, DesignerSelection, FormDesignerState};
 use crate::help::{COPYRIGHT_HOLDER, HelpWindowState};
 use crate::immediate::{BottomDockState, BottomTab, IdeDiagnostic};
@@ -9,6 +10,7 @@ use egui::{Color32, CornerRadius, Key, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 use wb_compiler::compile_project;
 use wb_runtime::bundle_io::pack_executable;
+use wb_syntax::ProjectType;
 use wb_ui::{RuntimeSession, ThemeMode, ToolKind, WolfTheme, apply_theme, paint_tool_icon};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,7 @@ pub struct WolfBasicIdeApp {
     properties: PropertiesPanelState,
     bottom_dock: BottomDockState,
     running: Option<RuntimeSession>,
+    console_runner: Option<IdeConsoleRunner>,
     theme_mode: ThemeMode,
     theme: WolfTheme,
     applied_theme: bool,
@@ -69,14 +72,20 @@ impl WolfBasicIdeApp {
             IdeProject::new_starter()
         };
 
+        let center_mode = match project.active {
+            Some(ActiveItem::Form(_)) => CenterMode::Designer,
+            _ => CenterMode::Code,
+        };
+
         Self {
             project,
-            center_mode: CenterMode::Designer,
+            center_mode,
             designer: FormDesignerState::default(),
             code_editor: CodeEditorState::default(),
             properties: PropertiesPanelState::default(),
             bottom_dock: BottomDockState::default(),
             running: None,
+            console_runner: None,
             theme_mode,
             theme: WolfTheme::from_mode(theme_mode),
             applied_theme: false,
@@ -118,17 +127,30 @@ impl WolfBasicIdeApp {
     }
 
     fn run_project(&mut self) {
+        self.stop_project();
         self.bottom_dock.diagnostics.clear();
         self.persistent_error = None;
         let sources = self.project.to_sources();
+        let args = split_command_args(&self.project.project.command_args);
         match compile_project(&sources) {
             Ok(bundle) => {
-                let session = RuntimeSession::start(bundle);
-                if let Some(ref err) = session.error_banner {
-                    self.persistent_error = Some(err.clone());
+                if bundle.is_console {
+                    self.bottom_dock.clear_console();
+                    self.bottom_dock.push_console_system(&format!(
+                        "--- Running {} (Console Mode) ---",
+                        bundle.project_name
+                    ));
+                    self.bottom_dock.tab = BottomTab::Console;
+                    self.console_runner = Some(IdeConsoleRunner::start(bundle, args));
+                    self.status_message = "Running console project (F5)".to_string();
+                } else {
+                    let session = RuntimeSession::start_with_args(bundle, args);
+                    if let Some(ref err) = session.error_banner {
+                        self.persistent_error = Some(err.clone());
+                    }
+                    self.running = Some(session);
+                    self.status_message = "Running project (F5)".to_string();
                 }
-                self.running = Some(session);
-                self.status_message = "Running project (F5)".to_string();
             }
             Err(e) => {
                 self.bottom_dock.diagnostics.push(IdeDiagnostic {
@@ -150,13 +172,23 @@ impl WolfBasicIdeApp {
             }
             self.status_message = "Execution stopped".to_string();
         }
+        if let Some(mut runner) = self.console_runner.take() {
+            runner.stop();
+            self.bottom_dock.push_console_system("--- Stopped by user ---");
+            self.status_message = "Console execution stopped".to_string();
+        }
     }
 
     fn open_vbp_path(&mut self, path: &Path) {
         match IdeProject::open_vbp(path) {
             Ok(p) => {
+                self.center_mode = match p.active {
+                    Some(ActiveItem::Form(_)) => CenterMode::Designer,
+                    _ => CenterMode::Code,
+                };
                 self.project = p;
                 self.running = None;
+                self.console_runner = None;
                 self.designer.selection = DesignerSelection::Form;
                 self.persistent_error = None;
                 self.recent.record(path);
@@ -350,10 +382,22 @@ impl eframe::App for WolfBasicIdeApp {
         egui::Panel::top("ide_top_bar").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("File", |ui| {
-                    if ui.button("New Project").clicked() {
+                    if ui.button("New Windowed Project").clicked() {
+                        self.stop_project();
                         self.project = IdeProject::new_starter();
-                        self.running = None;
                         self.designer.selection = DesignerSelection::Form;
+                        self.center_mode = CenterMode::Designer;
+                        self.persistent_error = None;
+                        self.status_message = "Created new Windowed project".to_string();
+                        ui.close();
+                    }
+                    if ui.button("New Console Application").clicked() {
+                        self.stop_project();
+                        self.project = IdeProject::new_console_starter();
+                        self.designer.selection = DesignerSelection::Form;
+                        self.center_mode = CenterMode::Code;
+                        self.persistent_error = None;
+                        self.status_message = "Created new Console application (no windows)".to_string();
                         ui.close();
                     }
                     if ui.button("Open Project (.vbp)...").clicked() {
@@ -434,7 +478,10 @@ impl eframe::App for WolfBasicIdeApp {
                     }
                 });
                 ui.menu_button("View", |ui| {
-                    if ui.button("Form Designer").clicked() {
+                    if ui
+                        .add_enabled(!self.project.forms.is_empty(), egui::Button::new("Form Designer"))
+                        .clicked()
+                    {
                         self.center_mode = CenterMode::Designer;
                         ui.close();
                     }
@@ -444,7 +491,10 @@ impl eframe::App for WolfBasicIdeApp {
                     }
                     ui.separator();
                     if ui
-                        .checkbox(&mut self.designer.snap_to_grid, "Snap to 8px Grid")
+                        .add_enabled(
+                            !self.project.forms.is_empty(),
+                            egui::Checkbox::new(&mut self.designer.snap_to_grid, "Snap to 8px Grid"),
+                        )
                         .changed()
                     {
                         ui.close();
@@ -459,7 +509,12 @@ impl eframe::App for WolfBasicIdeApp {
                     }
                 });
                 ui.menu_button("Project", |ui| {
-                    if ui.button("Add Form").clicked() {
+                    let is_console = self.project.is_console();
+                    if ui
+                        .add_enabled(!is_console, egui::Button::new("Add Form"))
+                        .on_disabled_hover_text("Switch Project Type to Standard Exe in Project Properties to add Forms")
+                        .clicked()
+                    {
                         self.project.add_form();
                         self.center_mode = CenterMode::Designer;
                         ui.close();
@@ -528,7 +583,10 @@ impl eframe::App for WolfBasicIdeApp {
                     self.run_project();
                 }
                 if ui
-                    .add_enabled(self.running.is_some(), egui::Button::new("Stop"))
+                    .add_enabled(
+                        self.running.is_some() || self.console_runner.is_some(),
+                        egui::Button::new("Stop"),
+                    )
                     .clicked()
                 {
                     self.stop_project();
@@ -537,10 +595,13 @@ impl eframe::App for WolfBasicIdeApp {
                     self.make_executable_dialog();
                 }
                 ui.separator();
-                ui.selectable_value(&mut self.center_mode, CenterMode::Designer, "Form");
+                let has_forms = !self.project.forms.is_empty();
+                ui.add_enabled_ui(has_forms, |ui| {
+                    ui.selectable_value(&mut self.center_mode, CenterMode::Designer, "Form");
+                });
                 ui.selectable_value(&mut self.center_mode, CenterMode::Code, "Code");
                 ui.separator();
-                ui.checkbox(&mut self.designer.snap_to_grid, "Grid Snap");
+                ui.add_enabled(has_forms, egui::Checkbox::new(&mut self.designer.snap_to_grid, "Grid Snap"));
                 let theme_lbl = match self.theme_mode {
                     ThemeMode::ForgeLight => "Dark",
                     ThemeMode::ForgeDark => "Light",
@@ -589,13 +650,18 @@ impl eframe::App for WolfBasicIdeApp {
                     ui.separator();
                     ui.colored_label(
                         self.theme.text_secondary,
-                        format!("Project: {}", self.project.project.name),
+                        format!(
+                            "Project: {} ({})",
+                            self.project.project.name,
+                            if self.project.is_console() { "Console" } else { "Windowed" }
+                        ),
                     );
                 });
             });
         });
 
-        // Left Toolbox (grouped by domain, procedural vector icons + visible labels)
+        // Left Toolbox (hidden for Console apps; grouped by domain, procedural vector icons + visible labels)
+        if !self.project.is_console() {
         egui::Panel::left("ide_toolbox")
             .default_size(148.0)
             .resizable(true)
@@ -698,6 +764,7 @@ impl eframe::App for WolfBasicIdeApp {
                     }
                 });
             });
+        }
 
         // Right Dock: Project Explorer + Properties/Events Window
         egui::Panel::right("ide_right_dock")
@@ -712,8 +779,16 @@ impl eframe::App for WolfBasicIdeApp {
                         }
                     });
                 });
+                let is_console = self.project.is_console();
+                if is_console {
+                    ui.colored_label(self.theme.brand_accent, "Console App (Sub Main)");
+                }
                 ui.horizontal(|ui| {
-                    if ui.small_button("+ Form").clicked() {
+                    if ui
+                        .add_enabled(!is_console, egui::Button::new("+ Form").small())
+                        .on_disabled_hover_text("Switch Project Type to Standard Exe in Project Properties to add Forms")
+                        .clicked()
+                    {
                         self.project.add_form();
                         self.center_mode = CenterMode::Designer;
                     }
@@ -732,27 +807,31 @@ impl eframe::App for WolfBasicIdeApp {
                     .id_salt("proj_tree_scroll")
                     .max_height(195.0)
                     .show(ui, |ui| {
-                        egui::CollapsingHeader::new(format!("Forms ({})", self.project.forms.len()))
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                for idx in 0..self.project.forms.len() {
-                                    let name = self.project.forms[idx].form.name.clone();
-                                    let dirty = if self.project.forms[idx].dirty { "*" } else { "" };
-                                    let is_sel = self.project.active == Some(ActiveItem::Form(idx));
-                                    ui.horizontal(|ui| {
-                                        if ui
-                                            .selectable_label(is_sel, format!("{name}{dirty}"))
-                                            .clicked()
-                                        {
-                                            self.project.active = Some(ActiveItem::Form(idx));
-                                            self.designer.selection = DesignerSelection::Form;
-                                        }
-                                        if self.project.forms.len() > 1 && ui.small_button("x").clicked() {
-                                            self.pending_delete = Some(PendingDelete::Form(idx, name));
-                                        }
-                                    });
-                                }
-                            });
+                        if !is_console || !self.project.forms.is_empty() {
+                            egui::CollapsingHeader::new(format!("Forms ({})", self.project.forms.len()))
+                                .default_open(true)
+                                .show(ui, |ui| {
+                                    for idx in 0..self.project.forms.len() {
+                                        let name = self.project.forms[idx].form.name.clone();
+                                        let dirty = if self.project.forms[idx].dirty { "*" } else { "" };
+                                        let is_sel = self.project.active == Some(ActiveItem::Form(idx));
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .selectable_label(is_sel, format!("{name}{dirty}"))
+                                                .clicked()
+                                            {
+                                                self.project.active = Some(ActiveItem::Form(idx));
+                                                self.designer.selection = DesignerSelection::Form;
+                                            }
+                                            if (self.project.forms.len() > 1 || is_console)
+                                                && ui.small_button("x").clicked()
+                                            {
+                                                self.pending_delete = Some(PendingDelete::Form(idx, name));
+                                            }
+                                        });
+                                    }
+                                });
+                        }
 
                         egui::CollapsingHeader::new(format!("Modules ({})", self.project.modules.len()))
                             .default_open(true)
@@ -824,6 +903,7 @@ impl eframe::App for WolfBasicIdeApp {
                     ui,
                     &self.theme,
                     &mut self.running,
+                    self.console_runner.as_ref(),
                     &sources,
                 ) {
                     // Jump to file from diagnostic click
@@ -909,12 +989,29 @@ impl eframe::App for WolfBasicIdeApp {
                     );
                 }
                 None => {
+                    let is_console = self.project.is_console();
                     ui.centered_and_justified(|ui| {
                         ui.vertical_centered(|ui| {
-                            ui.heading("No Forms or Modules Open");
-                            ui.label("Create a new Form to start designing your Wolf Basic app.");
-                            if ui.button("Add Form").clicked() {
-                                self.project.add_form();
+                            if is_console {
+                                ui.heading("No Modules Open");
+                                ui.label("Create a Standard Module (.bas) with Sub Main() to build your console app.");
+                                if ui.button("Add Module").clicked() {
+                                    self.project.add_module();
+                                    self.center_mode = CenterMode::Code;
+                                }
+                            } else {
+                                ui.heading("No Forms or Modules Open");
+                                ui.label("Create a new Form or Module to start designing your Wolf Basic app.");
+                                ui.horizontal(|ui| {
+                                    if ui.button("Add Form").clicked() {
+                                        self.project.add_form();
+                                        self.center_mode = CenterMode::Designer;
+                                    }
+                                    if ui.button("Add Module").clicked() {
+                                        self.project.add_module();
+                                        self.center_mode = CenterMode::Code;
+                                    }
+                                });
                             }
                         });
                     });
@@ -936,6 +1033,40 @@ impl eframe::App for WolfBasicIdeApp {
         }
         if stop_requested {
             self.stop_project();
+        }
+
+        // Poll background Console Application runner
+        let mut console_finished = false;
+        if let Some(runner) = self.console_runner.as_mut() {
+            for ev in runner.drain_events() {
+                match ev {
+                    ConsoleEvent::StdoutWrite(s) => self.bottom_dock.push_console_write(&s),
+                    ConsoleEvent::StdoutLine(s) => self.bottom_dock.push_console_line(&s),
+                    ConsoleEvent::StderrLine(s) => self.bottom_dock.push_console_error(&s),
+                    ConsoleEvent::DebugLine(s) => self.bottom_dock.immediate_log.push(s),
+                    ConsoleEvent::Clear => self.bottom_dock.clear_console(),
+                    ConsoleEvent::Finished { exit_code, error } => {
+                        if let Some(err) = error {
+                            self.bottom_dock
+                                .push_console_error(&format!("Runtime error: {err}"));
+                            self.persistent_error = Some(format!("Runtime error: {err}"));
+                            self.status_message = "Console app exited with error".to_string();
+                        } else {
+                            self.bottom_dock
+                                .push_console_system(&format!("--- Exited with code {exit_code} ---"));
+                            self.status_message =
+                                format!("Console app finished (exit code {exit_code})");
+                        }
+                        console_finished = true;
+                    }
+                }
+            }
+            if !console_finished {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+            }
+        }
+        if console_finished {
+            self.console_runner = None;
         }
 
         // Destructive Remove Confirmation Dialog (Cancel left, Remove right with gap)
@@ -967,23 +1098,24 @@ impl eframe::App for WolfBasicIdeApp {
                                 PendingDelete::Form(i, _) if i < self.project.forms.len() => {
                                     self.project.forms.remove(i);
                                     self.project.project_dirty = true;
-                                    self.project.active =
-                                        (!self.project.forms.is_empty()).then_some(ActiveItem::Form(0));
+                                    self.project.active = self.project.fallback_active();
                                 }
                                 PendingDelete::Module(i, _) if i < self.project.modules.len() => {
                                     self.project.modules.remove(i);
                                     self.project.project_dirty = true;
-                                    self.project.active =
-                                        (!self.project.forms.is_empty()).then_some(ActiveItem::Form(0));
+                                    self.project.active = self.project.fallback_active();
                                 }
                                 PendingDelete::Class(i, _) if i < self.project.classes.len() => {
                                     self.project.classes.remove(i);
                                     self.project.project_dirty = true;
-                                    self.project.active =
-                                        (!self.project.forms.is_empty()).then_some(ActiveItem::Form(0));
+                                    self.project.active = self.project.fallback_active();
                                 }
                                 _ => {}
                             }
+                            self.center_mode = match self.project.active {
+                                Some(ActiveItem::Form(_)) => CenterMode::Designer,
+                                _ => CenterMode::Code,
+                            };
                             close = true;
                         }
                     });
@@ -1002,11 +1134,45 @@ impl eframe::App for WolfBasicIdeApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ui.ctx(), |ui| {
-                    ui.set_min_width(340.0);
+                    ui.set_min_width(380.0);
                     egui::Grid::new("proj_props_modal_grid")
                         .num_columns(2)
                         .spacing([12.0, 8.0])
                         .show(ui, |ui| {
+                            ui.label("Project Type:");
+                            egui::ComboBox::from_id_salt("proj_type_combo")
+                                .selected_text(self.project.project.project_type.display_label())
+                                .show_ui(ui, |ui| {
+                                    if ui
+                                        .selectable_label(
+                                            self.project.project.project_type == ProjectType::Exe,
+                                            ProjectType::Exe.display_label(),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.project.project.project_type = ProjectType::Exe;
+                                        self.project.project_dirty = true;
+                                    }
+                                    if ui
+                                        .selectable_label(
+                                            self.project.project.project_type == ProjectType::Console,
+                                            ProjectType::Console.display_label(),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.project.project.project_type = ProjectType::Console;
+                                        self.project.project.startup = "Sub Main".to_string();
+                                        self.project.project_dirty = true;
+                                        if self.project.modules.is_empty() {
+                                            self.project.add_module();
+                                        } else if matches!(self.project.active, Some(ActiveItem::Form(_)) | None) {
+                                            self.project.active = Some(ActiveItem::Module(0));
+                                        }
+                                        self.center_mode = CenterMode::Code;
+                                    }
+                                });
+                            ui.end_row();
+
                             ui.label("Project Name:");
                             if ui.text_edit_singleline(&mut self.project.project.name).changed() {
                                 self.project.project_dirty = true;
@@ -1023,17 +1189,19 @@ impl eframe::App for WolfBasicIdeApp {
                             egui::ComboBox::from_id_salt("proj_startup_combo")
                                 .selected_text(&self.project.project.startup)
                                 .show_ui(ui, |ui| {
-                                    for f in &self.project.forms {
-                                        let fnm = &f.form.name;
-                                        if ui
-                                            .selectable_value(
-                                                &mut self.project.project.startup,
-                                                fnm.clone(),
-                                                fnm,
-                                            )
-                                            .changed()
-                                        {
-                                            self.project.project_dirty = true;
+                                    if !self.project.is_console() {
+                                        for f in &self.project.forms {
+                                            let fnm = &f.form.name;
+                                            if ui
+                                                .selectable_value(
+                                                    &mut self.project.project.startup,
+                                                    fnm.clone(),
+                                                    fnm,
+                                                )
+                                                .changed()
+                                            {
+                                                self.project.project_dirty = true;
+                                            }
                                         }
                                     }
                                     if ui
@@ -1047,6 +1215,20 @@ impl eframe::App for WolfBasicIdeApp {
                                         self.project.project_dirty = true;
                                     }
                                 });
+                            ui.end_row();
+
+                            ui.label("Command Line Args:");
+                            if ui
+                                .add(
+                                    egui::TextEdit::singleline(
+                                        &mut self.project.project.command_args,
+                                    )
+                                    .hint_text("e.g. --verbose \"input.log\""),
+                                )
+                                .changed()
+                            {
+                                self.project.project_dirty = true;
+                            }
                             ui.end_row();
                         });
                     ui.add_space(10.0);

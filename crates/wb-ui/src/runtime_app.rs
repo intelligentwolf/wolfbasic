@@ -70,6 +70,22 @@ impl RuntimeHost for GuiRuntimeHost {
         self.debug_log.push(text.to_string());
     }
 
+    fn console_write(&mut self, text: &str) {
+        self.debug_log.push(text.to_string());
+    }
+
+    fn console_write_line(&mut self, text: &str) {
+        self.debug_log.push(text.to_string());
+    }
+
+    fn console_write_error(&mut self, text: &str) {
+        self.debug_log.push(format!("[stderr] {text}"));
+    }
+
+    fn console_clear(&mut self) {
+        self.debug_log.clear();
+    }
+
     fn beep(&mut self) {}
     fn do_events(&mut self) {}
 
@@ -158,7 +174,12 @@ pub struct RuntimeSession {
 
 impl RuntimeSession {
     pub fn start(bundle: ProgramBundle) -> Self {
+        Self::start_with_args(bundle, Vec::new())
+    }
+
+    pub fn start_with_args(bundle: ProgramBundle, args: Vec<String>) -> Self {
         let mut vm = Vm::new(bundle);
+        vm.set_command_args(args);
         let mut host = GuiRuntimeHost::new();
         let error_banner = vm.start(&mut host).err().map(|e| e.to_string());
         Self {
@@ -907,8 +928,12 @@ pub struct StandaloneRuntimeApp {
 
 impl StandaloneRuntimeApp {
     pub fn new(bundle: ProgramBundle) -> Self {
+        Self::with_args(bundle, Vec::new())
+    }
+
+    pub fn with_args(bundle: ProgramBundle, args: Vec<String>) -> Self {
         Self {
-            session: RuntimeSession::start(bundle),
+            session: RuntimeSession::start_with_args(bundle, args),
             theme: WolfTheme::from_mode(ThemeMode::ForgeLight),
             applied_theme: false,
         }
@@ -955,6 +980,10 @@ impl eframe::App for StandaloneRuntimeApp {
 }
 
 pub fn run_bundle_native(bundle: ProgramBundle) -> eframe::Result<()> {
+    run_bundle_native_with_args(bundle, Vec::new())
+}
+
+pub fn run_bundle_native_with_args(bundle: ProgramBundle, args: Vec<String>) -> eframe::Result<()> {
     let title = if bundle.project_title.is_empty() {
         bundle.project_name.clone()
     } else {
@@ -991,7 +1020,7 @@ pub fn run_bundle_native(bundle: ProgramBundle) -> eframe::Result<()> {
     eframe::run_native(
         "Wolf Basic Runtime",
         options,
-        Box::new(move |_cc| Ok(Box::new(StandaloneRuntimeApp::new(bundle)))),
+        Box::new(move |_cc| Ok(Box::new(StandaloneRuntimeApp::with_args(bundle, args)))),
     )
 }
 

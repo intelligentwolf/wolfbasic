@@ -1,0 +1,10 @@
+Type=Console
+Module=modMain; modMain.bas
+Class=clsLogStats; clsLogStats.cls
+Startup="Sub Main"
+Command32="sample.log"
+Name="LogAnalyzer"
+Title="Wolf Basic Log Analyzer"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 
 set "ROOT=%~dp0"
-set "VERSION=0.2.1"
+set "VERSION=0.3.0"
 
 if "%~1"=="-h" goto :help
 if "%~1"=="--help" goto :help
@@ -11,6 +11,7 @@ if "%~1"=="-v" goto :version
 if "%~1"=="--version" goto :version
 if "%~1"=="version" goto :version
 
+if "%~1"=="new" goto :cli
 if "%~1"=="check" goto :cli
 if "%~1"=="run" goto :cli
 if "%~1"=="build" goto :cli
@@ -54,9 +55,11 @@ echo Copyright (c) 2026 IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford 
 echo.
 echo Usage:
 echo   wolfbasic.cmd [project.vbp]            Launch Wolf Basic Studio IDE
+echo   wolfbasic.cmd new ^<Name^> [--console^|--gui] [-o ^<dir^>]
+echo                                          Scaffold a new Console or Windowed project
 echo   wolfbasic.cmd check ^<file.vbp^|.bas^>    Validate syntax and compile project/module
-echo   wolfbasic.cmd run ^<file.vbp^|.bas^> [--headless]
-echo                                          Run project or module natively or headlessly
+echo   wolfbasic.cmd run ^<file.vbp^|.bas^> [--headless] [-- ^<args...^>]
+echo                                          Run project or module natively, in console, or headlessly
 echo   wolfbasic.cmd build ^<file.vbp^|.bas^> [-o ^<output.exe^>]
 echo                                          Pack standalone Windows executable
 echo   wolfbasic.cmd --version                Display version and copyright notice

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub enum ProjectType {
     #[default]
     Exe,
+    Console,
     OleExe,
     OleDll,
     Control,
@@ -15,9 +16,24 @@ impl ProjectType {
     pub fn as_vbp_str(self) -> &'static str {
         match self {
             Self::Exe => "Exe",
+            Self::Console => "Console",
             Self::OleExe => "OleExe",
             Self::OleDll => "OleDll",
             Self::Control => "Control",
+        }
+    }
+
+    pub fn is_console(self) -> bool {
+        matches!(self, Self::Console)
+    }
+
+    pub fn display_label(self) -> &'static str {
+        match self {
+            Self::Exe => "Standard Exe (Windowed)",
+            Self::Console => "Console Application (No Windows)",
+            Self::OleExe => "ActiveX Exe",
+            Self::OleDll => "ActiveX DLL",
+            Self::Control => "ActiveX Control",
         }
     }
 }
@@ -39,6 +55,7 @@ pub struct VbProject {
     pub modules: Vec<NamedModuleRef>,
     pub classes: Vec<NamedModuleRef>,
     pub exe_name32: Option<String>,
+    pub command_args: String,
     pub major_ver: u16,
     pub minor_ver: u16,
     pub revision_ver: u16,
@@ -56,6 +73,7 @@ impl Default for VbProject {
             modules: Vec::new(),
             classes: Vec::new(),
             exe_name32: None,
+            command_args: String::new(),
             major_ver: 1,
             minor_ver: 0,
             revision_ver: 0,
@@ -90,6 +108,7 @@ pub fn parse_vbp(bytes: &[u8], file_name: &str) -> Result<VbProject, SyntaxError
             "type" => {
                 proj.project_type = match unquoted.to_ascii_lowercase().as_str() {
                     "exe" => ProjectType::Exe,
+                    "console" => ProjectType::Console,
                     "oleexe" => ProjectType::OleExe,
                     "oledll" => ProjectType::OleDll,
                     "control" => ProjectType::Control,
@@ -113,6 +132,7 @@ pub fn parse_vbp(bytes: &[u8], file_name: &str) -> Result<VbProject, SyntaxError
             "module" => proj.modules.push(parse_named_ref(val)),
             "class" => proj.classes.push(parse_named_ref(val)),
             "exename32" => proj.exe_name32 = Some(unquoted.to_string()),
+            "command32" => proj.command_args = unquoted.to_string(),
             "majorver" => proj.major_ver = unquoted.parse().unwrap_or(1),
             "minorver" => proj.minor_ver = unquoted.parse().unwrap_or(0),
             "revisionver" => proj.revision_ver = unquoted.parse().unwrap_or(0),
@@ -120,16 +140,22 @@ pub fn parse_vbp(bytes: &[u8], file_name: &str) -> Result<VbProject, SyntaxError
         }
     }
 
-    if !saw_startup && !proj.forms.is_empty() {
-        let first = &proj.forms[0];
-        let stem = first
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(first)
-            .split('.')
-            .next()
-            .unwrap_or("Form1");
-        proj.startup = stem.to_string();
+    if !saw_startup {
+        if proj.project_type == ProjectType::Console
+            || (proj.forms.is_empty() && !proj.modules.is_empty())
+        {
+            proj.startup = "Sub Main".to_string();
+        } else if !proj.forms.is_empty() {
+            let first = &proj.forms[0];
+            let stem = first
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(first)
+                .split('.')
+                .next()
+                .unwrap_or("Form1");
+            proj.startup = stem.to_string();
+        }
     }
 
     Ok(proj)
@@ -174,6 +200,9 @@ pub fn serialize_vbp(proj: &VbProject) -> String {
     out.push_str(&format!("Startup=\"{}\"\n", proj.startup));
     if let Some(exe) = &proj.exe_name32 {
         out.push_str(&format!("ExeName32=\"{exe}\"\n"));
+    }
+    if !proj.command_args.is_empty() {
+        out.push_str(&format!("Command32=\"{}\"\n", proj.command_args));
     }
     out.push_str(&format!("Name=\"{}\"\n", proj.name));
     out.push_str(&format!("Title=\"{}\"\n", proj.title));

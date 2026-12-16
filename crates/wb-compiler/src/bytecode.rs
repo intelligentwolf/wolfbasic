@@ -342,6 +342,8 @@ pub struct CompiledForm {
 pub struct ProgramBundle {
     pub project_name: String,
     pub project_title: String,
+    #[serde(default)]
+    pub is_console: bool,
     pub startup: StartupTarget,
     pub forms: Vec<CompiledForm>,
     pub modules: Vec<CompiledModule>,

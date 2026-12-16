@@ -1,0 +1,9 @@
+Type=Exe
+Form=frmEditor.frm
+Startup="frmEditor"
+ExeName32="WolfPad.exe"
+Name="WolfPad"
+Title="WolfPad Text Editor"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

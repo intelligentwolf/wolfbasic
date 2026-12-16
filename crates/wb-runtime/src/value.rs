@@ -255,6 +255,7 @@ pub enum ObjectRef {
     AppObj,
     ScreenObj,
     ClipboardObj,
+    ConsoleObj,
 }
 
 impl Variant {
@@ -328,6 +329,7 @@ impl Variant {
             Self::Object(Some(ObjectRef::AppObj)) => "App",
             Self::Object(Some(ObjectRef::ScreenObj)) => "Screen",
             Self::Object(Some(ObjectRef::ClipboardObj)) => "Clipboard",
+            Self::Object(Some(ObjectRef::ConsoleObj)) => "Console",
         }
     }
 
@@ -782,7 +784,8 @@ fn object_ptr_eq(a: &ObjectRef, b: &ObjectRef) -> bool {
         | (ObjectRef::DebugObj, ObjectRef::DebugObj)
         | (ObjectRef::AppObj, ObjectRef::AppObj)
         | (ObjectRef::ScreenObj, ObjectRef::ScreenObj)
-        | (ObjectRef::ClipboardObj, ObjectRef::ClipboardObj) => true,
+        | (ObjectRef::ClipboardObj, ObjectRef::ClipboardObj)
+        | (ObjectRef::ConsoleObj, ObjectRef::ConsoleObj) => true,
         _ => false,
     }
 }

@@ -70,10 +70,12 @@ impl HelpWindowState {
                             HelpTab::ModulesAndClasses => {
                                 ui.heading("Standard Modules (.bas) & Class Modules (.cls)");
                                 ui.add_space(4.0);
-                                ui.strong("Standard Modules (.bas)");
+                                ui.strong("Standard Modules (.bas) & Console Applications");
                                 ui.label("• Hold shared Public Sub / Function procedures and Public variables.");
                                 ui.label("• Call directly or qualified as ModuleName.ProcName.");
-                                ui.label("• Set Startup Object to Sub Main in Project -> Project Properties for headless or multi-form startup.");
+                                ui.label("• Create a Console Application (File -> New Console Application or Project Type = Console) to run Sub Main() with zero GUI windows.");
+                                ui.label("• Use Console.WriteLine, Console.Write, Console.WriteError, Console.ReadLine, Console.ArgCount, Console.Arg(i), Console.ExitCode, Console.Quit, and Command$.");
+                                ui.label("• Pressing F5 on a Console app runs inside the bottom Console tab with live stdin/stdout streaming.");
                                 ui.add_space(8.0);
                                 ui.strong("Class Modules (.cls)");
                                 ui.label("• Instantiate with Dim obj As New MyClass or Set obj = New MyClass.");
@@ -111,8 +113,9 @@ impl HelpWindowState {
                                 ui.add_space(8.0);
                                 ui.strong("Launcher & CLI (`wolfbasic`)");
                                 ui.monospace("wolfbasic [project.vbp]         Launch Wolf Basic Studio IDE");
+                                ui.monospace("wolfbasic new Name [--console]  Scaffold new Console or Windowed project");
                                 ui.monospace("wolfbasic check <file.vbp|.bas> Validate syntax & compile");
-                                ui.monospace("wolfbasic run <file> [--headless] Run project natively or headless");
+                                ui.monospace("wolfbasic run <file> [--headless] [-- args...]");
                                 ui.monospace("wolfbasic build <file> [-o out] Pack standalone native binary");
                             }
                         });

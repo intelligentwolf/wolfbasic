@@ -1,0 +1,8 @@
+Type=Console
+Module=modMain; modMain.bas
+Startup="Sub Main"
+Name="ConsoleHello"
+Title="Wolf Basic Console Hello"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

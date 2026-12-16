@@ -18,6 +18,7 @@ pub trait StdlibRuntimeContext {
     fn next_rnd(&mut self, seed_arg: Option<f64>) -> f64;
     fn randomize(&mut self, seed: Option<f64>);
     fn last_dir_query(&mut self, pattern: Option<&str>, attrs: i64) -> String;
+    fn command_line(&self) -> String;
 }
 
 pub fn call_builtin(
@@ -432,6 +433,7 @@ pub fn call_builtin(
                 .map(|p| p.display().to_string())
                 .unwrap_or_default(),
         ),
+        "command" | "command$" => Variant::String(ctx.command_line()),
         "environ" | "environ$" => {
             let a = req_arg(args, 0, "Environ")?;
             let val = match a {

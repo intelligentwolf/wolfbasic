@@ -1,9 +1,9 @@
 use wb_runtime::bundle_io::read_embedded_bundle_from_current_exe;
-use wb_runtime::{HeadlessHost, Vm};
+use wb_runtime::{ConsoleHost, HeadlessHost, Vm};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let smoke_test = args.iter().any(|a| a == "--smoke-test");
+    let smoke_test = args.len() == 1 && args[0] == "--smoke-test";
 
     let bundle = match read_embedded_bundle_from_current_exe() {
         Ok(b) => b,
@@ -20,6 +20,9 @@ fn main() {
             eprintln!("Startup error: {e}");
             std::process::exit(1);
         }
+        for line in &host.console_output {
+            println!("{line}");
+        }
         for line in &host.debug_output {
             println!("{line}");
         }
@@ -27,7 +30,18 @@ fn main() {
         return;
     }
 
-    if let Err(e) = wb_ui::run_bundle_native(bundle) {
+    if bundle.is_console || bundle.forms.is_empty() {
+        let mut vm = Vm::new(bundle);
+        vm.set_command_args(args);
+        let mut host = ConsoleHost::new();
+        if let Err(e) = vm.start(&mut host) {
+            eprintln!("Runtime error: {e}");
+            std::process::exit(1);
+        }
+        std::process::exit(vm.exit_code);
+    }
+
+    if let Err(e) = wb_ui::run_bundle_native_with_args(bundle, args) {
         eprintln!("Wolf Basic GUI Error: {e}");
         std::process::exit(1);
     }

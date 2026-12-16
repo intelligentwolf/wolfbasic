@@ -391,6 +391,20 @@ fn collect_qualified_members(
             push_item(out, "Assert", CompletionKind::Method, "Conditional runtime assertion");
             return;
         }
+        "console" => {
+            push_item(out, "WriteLine", CompletionKind::Method, "Write line to standard output (stdout)");
+            push_item(out, "Write", CompletionKind::Method, "Write text to stdout without trailing newline");
+            push_item(out, "Print", CompletionKind::Method, "Alias for WriteLine");
+            push_item(out, "WriteError", CompletionKind::Method, "Write line to standard error (stderr)");
+            push_item(out, "ReadLine", CompletionKind::Method, "Read a line from standard input (stdin) As String");
+            push_item(out, "Clear", CompletionKind::Method, "Clear the console terminal buffer");
+            push_item(out, "ArgCount", CompletionKind::Property, "Number of command-line arguments (Long)");
+            push_item(out, "Arg", CompletionKind::Method, "Arg(Index) As String (0 = executable, 1..N = args)");
+            push_item(out, "ExitCode", CompletionKind::Property, "Process exit code returned on completion (Long)");
+            push_item(out, "Sleep", CompletionKind::Method, "Sleep(Milliseconds) pause execution");
+            push_item(out, "Quit", CompletionKind::Method, "Quit([ExitCode]) exit console application");
+            return;
+        }
         "err" => {
             push_item(out, "Number", CompletionKind::Property, "Last error number (Long)");
             push_item(out, "Description", CompletionKind::Property, "Last error description (String)");
@@ -741,6 +755,7 @@ const FORM_METHODS: &[(&str, &str)] = &[
 
 const GLOBAL_OBJECTS: &[(&str, &str)] = &[
     ("Me", "Current Form or Class instance"),
+    ("Console", "Windowless terminal I/O, args, and exit code (Console.WriteLine)"),
     ("Debug", "Immediate window logger (Debug.Print)"),
     ("Err", "Runtime error object (Number, Description, Clear, Raise)"),
     ("App", "Application metadata (Path, Title, EXEName)"),
@@ -837,6 +852,8 @@ const VB_BUILTINS: &[(&str, &str)] = &[
     ("DateAdd", "DateAdd(Interval, Number, Date) As Date"),
     ("DateDiff", "DateDiff(Interval, Date1, Date2) As Long"),
     ("CurDir", "CurDir([Drive]) As String"),
+    ("Command$", "Command$() As String — raw command-line arguments"),
+    ("Command", "Command() As String — raw command-line arguments"),
     ("Environ", "Environ(Expression) As String"),
     ("Dir", "Dir([Pathname], [Attributes]) As String"),
     ("FileLen", "FileLen(Pathname) As Long"),
