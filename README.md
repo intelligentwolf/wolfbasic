@@ -64,7 +64,7 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 
 ## Download & Install (Windows, macOS & Linux)
 
-Installers, native Linux packages, portable archives, and [`SHA256SUMS.txt`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt) are published on **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases/latest)** and **[wolfbasic.com](https://wolfbasic.com/)**:
+Installers, native Linux packages, portable archives, [`SHA256SUMS`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS), keyless OIDC **Sigstore `cosign` signature bundles** (`.cosign.bundle`), and **SLSA v1.0 build provenance attestations** (`gh attestation verify`) are published on **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases/latest)** and **[wolfbasic.com](https://wolfbasic.com/)**:
 
 | Platform | Package | Download | Notes |
 | :--- | :--- | :--- | :--- |
@@ -100,6 +100,23 @@ Installers, native Linux packages, portable archives, and [`SHA256SUMS.txt`](htt
   ```bash
   xattr -dr com.apple.quarantine "/Applications/Wolf Basic Studio.app"
   open "/Applications/Wolf Basic Studio.app"
+  ```
+
+### Verifying Release Signatures & Provenance
+
+- **Linux Package Repositories (`https://wolfbasic.com/linux/`)** — GPG-signed with key `D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4` ([`wolfbasic-archive-key.asc`](https://wolfbasic.com/linux/wolfbasic-archive-key.asc)):
+  - **APT:** `InRelease` + `Release.gpg` (`Signed-By: /etc/apt/keyrings/wolfbasic.gpg`)
+  - **RPM (DNF / Zypper):** `rpmsign`-signed `.rpm` packages + `repodata/repomd.xml.asc` & `repomd.xml.key` (`gpgcheck=1`, `repo_gpgcheck=1`)
+  - **Pacman & AUR:** Detached `.pkg.tar.zst.sig` + signed `wolfbasic.db.sig` (`SigLevel = Required DatabaseRequired`), plus signed [`wolfbasic-bin.tar.gz`](https://wolfbasic.com/linux/aur/wolfbasic-bin.tar.gz) (`.sig`)
+- **GitHub Release Artifacts** — Every installer and archive is signed via **Sigstore `cosign` keyless OIDC** and ships with a **SLSA v1.0 build provenance** attestation:
+  ```bash
+  sha256sum -c SHA256SUMS --ignore-missing
+  gh attestation verify <file> --repo intelligentwolf/wolfbasic
+  cosign verify-blob \
+    --bundle <file>.cosign.bundle \
+    --certificate-identity-regexp 'https://github.com/intelligentwolf/wolfbasic/\.github/workflows/release\.yml@.*' \
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+    <file>
   ```
 
 ---

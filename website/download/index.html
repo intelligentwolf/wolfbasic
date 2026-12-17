@@ -217,7 +217,7 @@ wolfbasic</code></pre>
               <button type="button" class="copy-btn" data-copy-target="code-repo-apt">Copy</button>
             </div>
 <pre id="code-repo-apt"><code>sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc | sudo gpg --dearmor -o /etc/apt/keyrings/wolfbasic.gpg
+curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-keyring.gpg | sudo tee /etc/apt/keyrings/wolfbasic.gpg &gt; /dev/null
 cat &lt;&lt;'EOF' | sudo tee /etc/apt/sources.list.d/wolfbasic.sources
 Types: deb
 URIs: https://wolfbasic.com/linux/apt
@@ -236,10 +236,13 @@ sudo apt-get update &amp;&amp; sudo apt-get install -y wolfbasic</code></pre>
             </div>
 <pre id="code-repo-rpm"><code><span class="cmt"># Fedora / RHEL / Rocky / Alma:</span>
 sudo curl -fsSL https://wolfbasic.com/linux/wolfbasic.repo -o /etc/yum.repos.d/wolfbasic.repo
+sudo rpm --import https://wolfbasic.com/linux/wolfbasic-archive-key.asc
 sudo dnf install -y wolfbasic
 
-<span class="cmt"># openSUSE:</span>
+<span class="cmt"># openSUSE Leap / Tumbleweed:</span>
+sudo rpm --import https://wolfbasic.com/linux/wolfbasic-archive-key.asc
 sudo zypper addrepo --refresh --check https://wolfbasic.com/linux/rpm wolfbasic
+sudo zypper refresh wolfbasic
 sudo zypper install wolfbasic</code></pre>
           </div>
 
@@ -248,11 +251,15 @@ sudo zypper install wolfbasic</code></pre>
               <span>Manual Pacman repository (or download the AUR PKGBUILD)</span>
               <button type="button" class="copy-btn" data-copy-target="code-repo-arch">Copy</button>
             </div>
-<pre id="code-repo-arch"><code>curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc -o /tmp/wb-key.asc
-sudo pacman-key --add /tmp/wb-key.asc
+<pre id="code-repo-arch"><code><span class="cmt"># Option A — Signed Pacman repository (automatic pacman -Syu updates):</span>
+curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4
 printf '\n[wolfbasic]\nSigLevel = Required DatabaseRequired\nServer = https://wolfbasic.com/linux/arch/$arch\n' | sudo tee -a /etc/pacman.conf
-sudo pacman -Syu --needed wolfbasic</code></pre>
+sudo pacman -Syu --needed wolfbasic
+
+<span class="cmt"># Option B — Signed AUR makepkg bundle (wolfbasic-bin):</span>
+curl -fsSL https://wolfbasic.com/linux/aur/wolfbasic-bin.tar.gz | tar xz
+cd wolfbasic-bin &amp;&amp; makepkg -si</code></pre>
           </div>
 
           <div class="repo-meta-row">
@@ -261,7 +268,31 @@ sudo pacman -Syu --needed wolfbasic</code></pre>
               <a href="https://wolfbasic.com/linux/wolfbasic-archive-key.asc" target="_blank" rel="noopener noreferrer">Public Key (.asc)</a>
               <a href="https://wolfbasic.com/linux/setup.sh" target="_blank" rel="noopener noreferrer">Inspect setup.sh</a>
               <a href="https://wolfbasic.com/linux/aur/PKGBUILD" target="_blank" rel="noopener noreferrer">Arch PKGBUILD</a>
+              <a href="https://wolfbasic.com/linux/aur/wolfbasic-bin.tar.gz" target="_blank" rel="noopener noreferrer">AUR Bundle (.tar.gz)</a>
+              <a href="https://wolfbasic.com/linux/aur/wolfbasic-bin.tar.gz.sig" target="_blank" rel="noopener noreferrer">AUR Sig (.sig)</a>
+              <a href="https://wolfbasic.com/linux/SHA256SUMS.asc" target="_blank" rel="noopener noreferrer">Repo SHA256SUMS.asc</a>
             </div>
+          </div>
+        </div>
+
+        <div class="repo-panel" id="release-verification" style="margin-top:24px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h2 style="margin:0;font-size:1.35rem;">Verify Release Signatures &amp; SLSA Provenance</h2>
+            <span class="badge badge-success">Sigstore cosign &middot; SLSA v1.0 &middot; GPG</span>
+          </div>
+          <p style="margin-bottom:16px;">Every GitHub Release installer and archive ships with a keyless OIDC <strong>Sigstore cosign</strong> signature bundle (<code>.cosign.bundle</code>), a <strong>SLSA v1.0 build provenance</strong> attestation, and signed SHA-256 checksums &mdash; matching WolfStack and WolfViewer&rsquo;s release verification standard.</p>
+          <div class="code-card">
+            <div class="code-card-header">
+              <span>Verify SHA-256 checksum, GitHub SLSA build provenance, and cosign OIDC bundle</span>
+              <button type="button" class="copy-btn" data-copy-target="code-verify-release">Copy</button>
+            </div>
+<pre id="code-verify-release"><code>sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify &lt;downloaded-file&gt; --repo intelligentwolf/wolfbasic
+cosign verify-blob \
+  --bundle &lt;downloaded-file&gt;.cosign.bundle \
+  --certificate-identity-regexp 'https://github.com/intelligentwolf/wolfbasic/\.github/workflows/release\.yml@.*' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  &lt;downloaded-file&gt;</code></pre>
           </div>
         </div>
 

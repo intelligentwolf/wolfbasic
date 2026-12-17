@@ -28,7 +28,7 @@ for id in ${ID:-} ${ID_LIKE:-}; do
         arch|archlinux|manjaro|endeavouros)    FAMILY=pacman; break ;;
     esac
 done
-[ -n "$FAMILY" ] || die "No package repository for ${PRETTY_NAME:-this system}. Download the tarball from https://wolfbasic.com/#download instead."
+[ -n "$FAMILY" ] || die "No package repository for ${PRETTY_NAME:-this system}. Download the tarball from https://wolfbasic.com/download/ instead."
 say "Setting up Wolf Basic repository for ${PRETTY_NAME:-$ID} ($FAMILY)"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
