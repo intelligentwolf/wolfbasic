@@ -18,6 +18,7 @@
 - [Windowless Console Apps & CLI](https://wolfbasic.com/console-apps/): `Type=Console`, `Console.*` API, hidden `frmConsole` hosts, `wb` CLI reference
 - [Example Projects](https://wolfbasic.com/examples/): 11 runnable sample `.vbp` applications
 - [Split License & FAQ](https://wolfbasic.com/license/): Commercial licensing breakdown and technical FAQ
+- [Site Map](https://wolfbasic.com/sitemap/): Complete HTML directory of all pages, downloads, Linux repos, and examples
 
 ## Key Capabilities
 
