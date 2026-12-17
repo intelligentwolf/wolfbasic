@@ -8,6 +8,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/intelligentwolf/wolfbasic)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
 [![License](https://img.shields.io/badge/License-GPL--3.0%20%7C%20MIT%2FApache--2.0-orange)](#license--copyright)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/afhaqhJ9kE)
 [![Sponsor IntelligentWolf](https://img.shields.io/badge/Sponsor-IntelligentWolf-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/intelligentwolf)
 
 **Wolf Basic** is a VB6-compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.

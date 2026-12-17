@@ -277,14 +277,15 @@ html[data-theme="light"] .logo-for-dark {
 .desktop-nav {
   display: none;
   align-items: center;
-  gap: 20px;
+  gap: 15px;
 }
 
 .desktop-nav a {
   color: var(--text-secondary);
   text-decoration: none;
   font-weight: 500;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
 }
 
 .desktop-nav a:hover,
@@ -365,7 +366,7 @@ html[data-theme="light"] .logo-for-dark {
   border-bottom: 0;
 }
 
-@media (min-width: 960px) {
+@media (min-width: 1080px) {
   .desktop-nav {
     display: flex;
   }

@@ -4,6 +4,7 @@
 
 - Official Website: https://wolfbasic.com/
 - Source Repository: https://github.com/intelligentwolf/wolfbasic
+- Discord Community: https://discord.gg/afhaqhJ9kE
 - Latest Release: https://github.com/intelligentwolf/wolfbasic/releases/latest (v0.4.0)
 - Company Hub: https://intelligentwolf.com
 - Development Portal: https://wolf.uk.com
