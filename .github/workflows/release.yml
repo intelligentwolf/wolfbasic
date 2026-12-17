@@ -523,10 +523,12 @@ jobs:
         shell: bash
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > raw_notes.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release_meta.json
           python3 - <<'PY'
-          import pathlib, re
-          text = pathlib.Path("raw_notes.md").read_text(encoding="utf-8")
+          import json, pathlib, re, subprocess, time
+          meta = json.loads(pathlib.Path("release_meta.json").read_text(encoding="utf-8"))
+          rel_id = meta["id"]
+          text = (meta.get("body") or "").rstrip()
           text = re.sub(r"\n*---\n+## Verifying this release[\s\S]*$", "", text).rstrip()
           verify_block = """
 
@@ -555,6 +557,16 @@ jobs:
             --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \\
             <file>
           ```"""
-          pathlib.Path("notes.md").write_text(text + verify_block + "\n", encoding="utf-8")
+          payload = json.dumps({"body": text + verify_block + "\n"})
+          repo = subprocess.check_output(["bash", "-c", 'printf "%s" "$GITHUB_REPOSITORY"'], text=True)
+          for attempt in (1, 2, 3):
+              proc = subprocess.run(
+                  ["gh", "api", "-X", "PATCH", f"repos/{repo}/releases/{rel_id}", "--input", "-"],
+                  input=payload,
+                  text=True,
+              )
+              if proc.returncode == 0:
+                  raise SystemExit(0)
+              time.sleep(5)
+          raise SystemExit(1)
           PY
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
