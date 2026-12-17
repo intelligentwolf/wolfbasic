@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W8TNKK8W"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commercial-Friendly Split License &amp; FAQ | Wolf Basic</title>
+  <meta name="description" content="Understand Wolf Basic's split license (GPL-3.0-or-later IDE/CLI, MIT OR Apache-2.0 runtime and stub with zero GPL obligations on compiled apps) and read frequently asked questions.">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="author" content="IntelligentWolf Ltd">
+  <link rel="canonical" href="https://wolfbasic.com/license/">
+  <meta property="og:title" content="Commercial-Friendly Split License &amp; FAQ | Wolf Basic">
+  <meta property="og:description" content="Ship proprietary commercial applications compiled with Wolf Basic under MIT OR Apache-2.0 runtime terms with zero GPL obligations.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://wolfbasic.com/license/">
+  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic.png">
+  <link rel="icon" type="image/png" href="/assets/wolfbasic.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://wolfbasic.com/" },
+          { "@type": "ListItem", "position": 2, "name": "License & FAQ", "item": "https://wolfbasic.com/license/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://wolfbasic.com/license/#faqpage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Wolf Basic and what VB6 files does it support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Wolf Basic is an independent IDE, compiler, and pure-Rust runtime by IntelligentWolf Ltd that parses and compiles classic VB6-compatible .vbp projects, .frm forms, .bas modules, and .cls classes (both UTF-8 and CP1252) into native applications for Windows, macOS, and Linux."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can applications compiled with Wolf Basic be sold commercially?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Wolf Basic uses a split license: the Wolf Basic Studio IDE and CLI (wb-ide and wb-cli) are licensed under GPL-3.0-or-later, while the runtime, UI, stub, compiler, and syntax crates (wb-runtime, wb-ui, wb-stub, wb-compiler, wb-syntax) are dual-licensed under MIT OR Apache-2.0. Standalone executables produced by wb build or Make Executable carry zero GPL obligations."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Wolf Basic build windowless console apps and background services?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Type=Console projects start in Sub Main() without opening any window, support Console.WriteLine, Console.ReadLine, Console.WriteError, Console.Arg, Console.Env, and Command$, and can include a hidden frmConsole form (Visible = False) to run VB.Timer, VB.Data, Inet, and Winsock controls headlessly."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which databases and APIs does Wolf Basic data binding support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Wolf Basic includes bundled SQLite, MariaDB/MySQL via pure-Rust TLS, HTTP/JSON REST APIs, and local JSON and CSV files, supporting two-way control binding through VB.Data / Adodc and a VB6-compatible Recordset API."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do standalone executables require installing Rust or external runtimes?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Running wb build or Make Executable packs your compiled bytecode bundle directly onto the native wb-stub binary. SQLite is statically bundled and TLS uses pure-Rust rustls, so end users only need the single compiled executable."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wb-theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Wolf Basic home">
+        <img src="/assets/wolfbasic.png" alt="" width="34" height="34">
+        <span>Wolf Basic</span>
+        <span class="brand-tag tabular" id="header-version-badge">v0.4.0</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/features/">Features</a>
+        <a href="/console-apps/">Console Apps</a>
+        <a href="/examples/">Examples</a>
+        <a href="/download/">Download</a>
+        <a href="/license/" aria-current="page">License &amp; FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false" aria-label="Switch to Forge Light theme">Light Mode</button>
+        <a class="btn btn-ghost btn-sm header-ext-link" href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm header-ext-link" href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor</a>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">&#9776;</button>
+      </div>
+    </div>
+
+    <nav class="mobile-drawer" id="mobile-drawer" hidden aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/features/">Features</a>
+      <a href="/console-apps/">Console Apps</a>
+      <a href="/examples/">Examples</a>
+      <a href="/download/">Download</a>
+      <a href="/license/" aria-current="page">License &amp; FAQ</a>
+      <a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      <a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor IntelligentWolf</a>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">License &amp; FAQ</span>
+        </nav>
+        <div class="eyebrow">Commercial-Friendly Split License</div>
+        <h1>Build and ship proprietary apps with zero GPL obligations.</h1>
+        <p>Wolf Basic separates the Studio IDE &amp; CLI license from the runtime libraries and standalone binary stub embedded into your compiled applications.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="card-grid-2">
+          <article class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>Wolf Basic Studio IDE &amp; CLI</h2>
+              <span class="badge">GPL-3.0-or-later</span>
+            </div>
+            <p>Covers the visual IDE (<code>wb-ide</code>) and developer CLI (<code>wb-cli</code>). Improvements made directly to the IDE or CLI tools are shared back under GPLv3+.</p>
+          </article>
+
+          <article class="card highlight">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>Runtime, UI, Stub &amp; Core Libraries</h2>
+              <span class="badge badge-success">MIT OR Apache-2.0</span>
+            </div>
+            <p>Covers <code>wb-runtime</code>, <code>wb-ui</code>, <code>wb-stub</code>, <code>wb-compiler</code>, and <code>wb-syntax</code>. Standalone executables created via <code>wb build</code> or <strong>Make Executable</strong> carry <strong>no GPL obligations</strong> and may be shipped as commercial closed-source software.</p>
+          </article>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Workspace Crate</th>
+                <th>Role</th>
+                <th>License</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>wb-syntax</code></td>
+                <td>Lexer, recursive-descent VB6 parser, AST, CP1252/UTF-8 decoder, <code>.vbp</code> / <code>.frm</code> serializers</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-compiler</code></td>
+                <td>Bytecode compiler, VB6 constants, and compile-time diagnostics</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-runtime</code></td>
+                <td>Bytecode VM, lifecycle, events/<code>WithEvents</code>, stdlib, <code>Inet</code>/<code>Winsock</code>, SQLite/MariaDB/REST/JSON/CSV data backends, headless console loop</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-ui</code></td>
+                <td>Shared <code>egui</code> control renderers, vector icons, Forge Light/Dark themes, standalone native window runner</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-stub</code></td>
+                <td>Self-contained executable runtime stub appended with compiled bytecode bundles</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-cli</code></td>
+                <td><code>wb</code> command-line tool (<code>new</code>, <code>check</code>, <code>run</code>, <code>build</code>)</td>
+                <td><span class="badge">GPL-3.0-or-later</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-ide</code></td>
+                <td>Wolf Basic Studio desktop IDE (Form Designer, Toolbox, Inspector, Code Editor, Immediate &amp; Console docks)</td>
+                <td><span class="badge">GPL-3.0-or-later</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="faq">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Questions &amp; Answers</div>
+          <h2>Frequently Asked Questions</h2>
+          <p>Quick answers about VB6 compatibility, commercial licensing, console services, databases, and single-binary deployment.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>What is Wolf Basic and what VB6 files does it support?</summary>
+            <p>Wolf Basic is an independent IDE, compiler, and pure-Rust runtime by IntelligentWolf Ltd that parses and compiles classic VB6-compatible <code>.vbp</code> projects, <code>.frm</code> forms, <code>.bas</code> modules, and <code>.cls</code> classes (UTF-8 &amp; CP1252) into native applications for Windows, macOS, and Linux.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can applications compiled with Wolf Basic be sold commercially?</summary>
+            <p>Yes. Wolf Basic uses a split license: the Wolf Basic Studio IDE and CLI (<code>wb-ide</code> and <code>wb-cli</code>) are licensed under <code>GPL-3.0-or-later</code>, while the runtime, UI, stub, compiler, and syntax crates are dual-licensed under <code>MIT OR Apache-2.0</code>. Standalone executables created via <code>wb build</code> or <strong>Make Executable</strong> carry zero GPL obligations.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can Wolf Basic build windowless console apps and background services?</summary>
+            <p>Yes. <code>Type=Console</code> projects start in <code>Sub Main()</code> without opening any window, support <code>Console.WriteLine</code>, <code>ReadLine</code>, <code>WriteError</code>, <code>Arg</code>, <code>Env</code>, and <code>Command$</code>, and can include a hidden <code>frmConsole</code> form (<code>Visible = False</code>) to run <code>VB.Timer</code>, <code>VB.Data</code>, <code>Inet</code>, and <code>Winsock</code> controls headlessly.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Which databases and APIs does Wolf Basic data binding support?</summary>
+            <p>Wolf Basic includes bundled SQLite, MariaDB/MySQL via pure-Rust TLS, HTTP/JSON REST APIs, and local JSON and CSV files, supporting two-way control binding through <code>VB.Data</code> / <code>Adodc</code> and a VB6-compatible <code>Recordset</code> API.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Do standalone executables require installing Rust or external runtimes?</summary>
+            <p>No. Running <code>wb build</code> or <strong>Make Executable</strong> packs your compiled bytecode bundle directly onto the native <code>wb-stub</code> binary. SQLite is statically bundled and TLS uses pure-Rust <code>rustls</code>, so end users only need the single compiled executable.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <img src="/assets/wolfbasic.png" alt="" width="28" height="28" style="border-radius:6px;">
+          <strong>Wolf Basic</strong>
+        </div>
+        <p style="font-size:0.9rem;margin-bottom:8px;">
+          Copyright &copy; 2026 IntelligentWolf Ltd<br>
+          Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
+        </p>
+        <p style="font-size:0.85rem;margin-bottom:8px;">
+          IDE &amp; CLI: GPL-3.0-or-later &middot; Runtime, UI, Stub &amp; Core: MIT OR Apache-2.0
+        </p>
+        <p style="font-size:0.8rem;margin-bottom:0;">
+          Wolf Basic is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. All third-party product names referenced for compatibility remain the property of their respective owners.
+        </p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">Documentation &amp; Project</h3>
+        <ul class="footer-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/features/">VB6 Compatibility &amp; Features</a></li>
+          <li><a href="/console-apps/">Windowless Console Apps &amp; CLI</a></li>
+          <li><a href="/examples/">Example Projects</a></li>
+          <li><a href="/download/">Downloads &amp; Linux Repos</a></li>
+          <li><a href="/license/">Split License &amp; FAQ</a></li>
+          <li><a href="/llms.txt">AI Index (llms.txt)</a></li>
+          <li><a href="/sitemap.xml">XML Sitemap</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">IntelligentWolf</h3>
+        <ul class="footer-links">
+          <li><a href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">IntelligentWolf.com</a></li>
+          <li><a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com (Dev Site)</a></li>
+          <li><a href="https://wolfstack.org" target="_blank" rel="noopener noreferrer">WolfStack</a></li>
+          <li><a href="https://wolf-grid.com" target="_blank" rel="noopener noreferrer">Wolf Territories Grid</a></li>
+          <li><a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">Wolf Basic on GitHub</a></li>
+          <li><a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">GitHub Sponsors</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <div class="status-toast" id="status-toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

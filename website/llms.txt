@@ -9,6 +9,15 @@
 - Development Portal: https://wolf.uk.com
 - Address: IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
 
+## Site Map & Documentation Pages
+
+- [Home](https://wolfbasic.com/): Product overview & interactive Studio preview
+- [Download & Linux Repositories](https://wolfbasic.com/download/): Windows Setup.exe, macOS .dmg, signed APT/DNF/Zypper/Pacman Linux repositories
+- [Features & Data Binding](https://wolfbasic.com/features/): Form Designer, OOP/WithEvents, SQLite/MariaDB/REST/JSON/CSV data binding, controls
+- [Windowless Console Apps & CLI](https://wolfbasic.com/console-apps/): `Type=Console`, `Console.*` API, hidden `frmConsole` hosts, `wb` CLI reference
+- [Example Projects](https://wolfbasic.com/examples/): 11 runnable sample `.vbp` applications
+- [Split License & FAQ](https://wolfbasic.com/license/): Commercial licensing breakdown and technical FAQ
+
 ## Key Capabilities
 
 - **Visual IDE & Form Designer (`wb-ide`)**: Drag-and-drop Form Designer, Toolbox, categorized & A-Z Properties/Events Inspector, context-aware Code Editor autocomplete (`Ctrl+Space`), Live Immediate Window, Forge Dark & Light themes, Recent Projects, and integrated F5 runtime.

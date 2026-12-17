@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W8TNKK8W"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VB6-Compatible Example Projects &amp; Sample Code | Wolf Basic</title>
+  <meta name="description" content="Browse 11 runnable Wolf Basic example projects covering Form Designers, SQLite data binding, WithEvents classes, DataGrid/MSFlexGrid, Winsock/Inet networking, and headless Console tools.">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="author" content="IntelligentWolf Ltd">
+  <link rel="canonical" href="https://wolfbasic.com/examples/">
+  <meta property="og:title" content="Example Projects &amp; Sample Code | Wolf Basic">
+  <meta property="og:description" content="Inspect 11 complete .vbp example applications shipped with Wolf Basic across desktop GUIs and windowless console services.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://wolfbasic.com/examples/">
+  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic.png">
+  <link rel="icon" type="image/png" href="/assets/wolfbasic.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://wolfbasic.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Examples", "item": "https://wolfbasic.com/examples/" }
+        ]
+      },
+      {
+        "@type": "CollectionPage",
+        "name": "Wolf Basic Example Projects",
+        "url": "https://wolfbasic.com/examples/",
+        "description": "Eleven runnable VB6-compatible sample applications included with Wolf Basic Studio."
+      }
+    ]
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wb-theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Wolf Basic home">
+        <img src="/assets/wolfbasic.png" alt="" width="34" height="34">
+        <span>Wolf Basic</span>
+        <span class="brand-tag tabular" id="header-version-badge">v0.4.0</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/features/">Features</a>
+        <a href="/console-apps/">Console Apps</a>
+        <a href="/examples/" aria-current="page">Examples</a>
+        <a href="/download/">Download</a>
+        <a href="/license/">License &amp; FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false" aria-label="Switch to Forge Light theme">Light Mode</button>
+        <a class="btn btn-ghost btn-sm header-ext-link" href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm header-ext-link" href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor</a>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">&#9776;</button>
+      </div>
+    </div>
+
+    <nav class="mobile-drawer" id="mobile-drawer" hidden aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/features/">Features</a>
+      <a href="/console-apps/">Console Apps</a>
+      <a href="/examples/" aria-current="page">Examples</a>
+      <a href="/download/">Download</a>
+      <a href="/license/">License &amp; FAQ</a>
+      <a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      <a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor IntelligentWolf</a>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Examples</span>
+        </nav>
+        <div class="eyebrow">Code Showcase</div>
+        <h1>Eleven runnable Wolf Basic projects.</h1>
+        <p>Every Windows, macOS, and Linux release ships with complete source projects under <code>examples/</code> covering visual forms, control arrays, <code>WithEvents</code> OOP, SQLite CRUD binding, and headless console services.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="tablist" role="tablist" aria-label="Featured sample projects" data-tablist="examples-tabs">
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-console" aria-selected="true" aria-controls="panel-ex-console">Console Timer + SQLite</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-data" aria-selected="false" aria-controls="panel-ex-data" tabindex="-1">Data Binding (SQLite / MariaDB)</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-events" aria-selected="false" aria-controls="panel-ex-events" tabindex="-1">Classes &amp; WithEvents</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-log" aria-selected="false" aria-controls="panel-ex-log" tabindex="-1">CLI Log Analyzer</button>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-console" aria-labelledby="tab-ex-console">
+          <div class="code-card-header">
+            <span><strong>examples/console_timer_service/frmConsole.frm</strong> — Hidden Component Form (Zero Windows)</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-console">Copy</button>
+          </div>
+<pre id="code-ex-console"><code><span class="kw">Private Sub</span> <span class="fn">Form_Load</span>()
+    TickCount = 0
+    MaxTicks = 3
+    datMetrics.DatabaseName = <span class="str">":memory:"</span>
+    datMetrics.ExecuteSql <span class="str">"CREATE TABLE IF NOT EXISTS heartbeats (id INTEGER PRIMARY KEY AUTOINCREMENT, service TEXT, seq INTEGER, recorded_at TEXT)"</span>
+    datMetrics.RecordSource = <span class="str">"heartbeats"</span>
+    datMetrics.Refresh
+<span class="kw">End Sub</span>
+
+<span class="kw">Private Sub</span> <span class="fn">tmrHeartbeat_Timer</span>()
+    TickCount = TickCount + 1
+    datMetrics.ExecuteSql <span class="str">"INSERT INTO heartbeats (service, seq, recorded_at) VALUES ('"</span> &amp; ServiceLabel &amp; <span class="str">"', "</span> &amp; <span class="fn">CStr</span>(TickCount) &amp; <span class="str">", '"</span> &amp; <span class="fn">Format$</span>(<span class="fn">Now</span>, <span class="str">"yyyy-mm-dd hh:nn:ss"</span>) &amp; <span class="str">"')"</span>
+    datMetrics.Refresh
+    Console.WriteLine <span class="str">"Heartbeat #"</span> &amp; <span class="fn">CStr</span>(TickCount) &amp; <span class="str">" (rows="</span> &amp; <span class="fn">CStr</span>(datMetrics.Recordset.RecordCount) &amp; <span class="str">")"</span>
+    <span class="kw">If</span> TickCount &gt;= MaxTicks <span class="kw">Then</span> tmrHeartbeat.Enabled = <span class="kw">False</span>
+<span class="kw">End Sub</span></code></pre>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-data" aria-labelledby="tab-ex-data" hidden>
+          <div class="code-card-header">
+            <span><strong>examples/data_binding_demo/frmData.frm</strong> — Two-Way DataSource Binding</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-data">Copy</button>
+          </div>
+<pre id="code-ex-data"><code><span class="kw">Private Sub</span> <span class="fn">Form_Load</span>()
+    datContacts.DatabaseName = <span class="str">":memory:"</span>
+    datContacts.ExecuteSql <span class="str">"CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, active INTEGER)"</span>
+    datContacts.ExecuteSql <span class="str">"INSERT INTO contacts (name, email, active) VALUES ('Alice Wolf', 'alice@example.com', 1)"</span>
+    datContacts.RecordSource = <span class="str">"contacts"</span>
+    datContacts.Refresh
+    lblStatus.Caption = <span class="str">"Loaded "</span> &amp; <span class="fn">CStr</span>(datContacts.Recordset.RecordCount) &amp; <span class="str">" records."</span>
+<span class="kw">End Sub</span>
+
+<span class="kw">Private Sub</span> <span class="fn">cmdAdd_Click</span>()
+    datContacts.Recordset.AddNew
+    txtName.Text = <span class="str">"New Contact"</span>
+    txtEmail.Text = <span class="str">"new@example.com"</span>
+    chkActive.Value = 1
+    datContacts.UpdateRecord
+<span class="kw">End Sub</span></code></pre>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-events" aria-labelledby="tab-ex-events" hidden>
+          <div class="code-card-header">
+            <span><strong>examples/events_demo/frmDemo.frm</strong> — Classes, Custom Events &amp; Validation</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-events">Copy</button>
+          </div>
+<pre id="code-ex-events"><code><span class="kw">Private WithEvents</span> mCounter <span class="kw">As</span> clsCounter
+
+<span class="kw">Private Sub</span> <span class="fn">Form_Load</span>()
+    <span class="kw">Set</span> mCounter = <span class="kw">New</span> clsCounter
+    lblStatus.Caption = modHelpers.FormatCount(mCounter.Value)
+<span class="kw">End Sub</span>
+
+<span class="kw">Private Sub</span> <span class="fn">mCounter_Changed</span>(<span class="kw">ByVal</span> NewValue <span class="kw">As Long</span>, <span class="kw">ByRef</span> Cancel <span class="kw">As Boolean</span>)
+    <span class="kw">If</span> NewValue &gt; 10 <span class="kw">Then</span>
+        Cancel = <span class="kw">True</span>
+    <span class="kw">Else</span>
+        lblStatus.Caption = modHelpers.FormatCount(NewValue)
+    <span class="kw">End If</span>
+<span class="kw">End Sub</span></code></pre>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-log" aria-labelledby="tab-ex-log" hidden>
+          <div class="code-card-header">
+            <span><strong>examples/console_log_analyzer/modMain.bas</strong> — File I/O, stderr &amp; Exit Code</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-log">Copy</button>
+          </div>
+<pre id="code-ex-log"><code><span class="kw">If</span> Console.ArgCount &gt;= 1 <span class="kw">Then</span>
+    pathArg = Console.Arg(1)
+    <span class="kw">On Error GoTo</span> OpenFailed
+    f = <span class="fn">FreeFile</span>
+    <span class="kw">Open</span> pathArg <span class="kw">For Input As</span> #f
+    <span class="kw">Do While Not</span> <span class="fn">EOF</span>(f)
+        <span class="kw">Line Input</span> #f, lineText
+        stats.ProcessLine lineText
+    <span class="kw">Loop</span>
+    <span class="kw">Close</span> #f
+    Console.WriteLine stats.SummaryLine()
+<span class="kw">End If</span>
+<span class="kw">Exit Sub</span>
+OpenFailed:
+Console.WriteError <span class="str">"Error opening log file '"</span> &amp; pathArg &amp; <span class="str">"': "</span> &amp; Err.Description
+Console.ExitCode = 1</code></pre>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Example Project</th>
+                <th>Type</th>
+                <th>Demonstrates</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/hello_world/Hello.vbp" target="_blank" rel="noopener noreferrer">Hello World</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Minimal single-form starter application</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/calculator/Calculator.vbp" target="_blank" rel="noopener noreferrer">Calculator</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Control arrays, <code>.bas</code> module helpers, error trapping</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/events_demo/EventsDemo.vbp" target="_blank" rel="noopener noreferrer">Events &amp; WithEvents Demo</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td><code>KeyPreview</code>, <code>Validate</code>, <code>QueryUnload</code>, custom <code>WithEvents</code> classes</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/net_grid_demo/NetGridDemo.vbp" target="_blank" rel="noopener noreferrer">Grids, Views &amp; Network Demo</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td><code>MSFlexGrid</code>, <code>DataGrid</code>, <code>ListView</code>, <code>TreeView</code>, <code>TabStrip</code>, <code>StatusBar</code>, <code>CommonDialog</code></td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/data_binding_demo/DataDemo.vbp" target="_blank" rel="noopener noreferrer">Data Binding Demo</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td><code>VB.Data</code> control with SQLite CRUD and live two-way field binding</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/notepad_editor/WolfPad.vbp" target="_blank" rel="noopener noreferrer">WolfPad Text Editor</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Multi-line <code>TextBox</code>, Open/Save dialogs, Find, word stats, unsaved guard</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/unit_converter/UnitConverter.vbp" target="_blank" rel="noopener noreferrer">Unit Converter</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Category/unit <code>ComboBox</code> selectors, conversion history <code>ListBox</code>, <code>.bas</code> math</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_hello/ConsoleHello.vbp" target="_blank" rel="noopener noreferrer">Console Hello</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td>Windowless greeting reading <code>Console.Arg</code>, <code>ReadLine</code>, <code>Command$</code>, <code>CurDir$</code></td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_log_analyzer/LogAnalyzer.vbp" target="_blank" rel="noopener noreferrer">Console Log Analyzer</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td><code>.cls</code> class + file I/O log parser, <code>stderr</code> &amp; exit codes</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_task_cli/TaskCli.vbp" target="_blank" rel="noopener noreferrer">Console Task Manager</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td>CLI subcommands (<code>add</code>, <code>list</code>, <code>done</code>, <code>clear</code>) + interactive REPL</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_timer_service/HeartbeatService.vbp" target="_blank" rel="noopener noreferrer">Console Heartbeat Service</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td>Hidden <code>frmConsole</code> hosting <code>VB.Timer</code> + <code>VB.Data</code> SQLite headlessly</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <img src="/assets/wolfbasic.png" alt="" width="28" height="28" style="border-radius:6px;">
+          <strong>Wolf Basic</strong>
+        </div>
+        <p style="font-size:0.9rem;margin-bottom:8px;">
+          Copyright &copy; 2026 IntelligentWolf Ltd<br>
+          Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
+        </p>
+        <p style="font-size:0.85rem;margin-bottom:8px;">
+          IDE &amp; CLI: GPL-3.0-or-later &middot; Runtime, UI, Stub &amp; Core: MIT OR Apache-2.0
+        </p>
+        <p style="font-size:0.8rem;margin-bottom:0;">
+          Wolf Basic is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. All third-party product names referenced for compatibility remain the property of their respective owners.
+        </p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">Documentation &amp; Project</h3>
+        <ul class="footer-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/features/">VB6 Compatibility &amp; Features</a></li>
+          <li><a href="/console-apps/">Windowless Console Apps &amp; CLI</a></li>
+          <li><a href="/examples/">Example Projects</a></li>
+          <li><a href="/download/">Downloads &amp; Linux Repos</a></li>
+          <li><a href="/license/">Split License &amp; FAQ</a></li>
+          <li><a href="/llms.txt">AI Index (llms.txt)</a></li>
+          <li><a href="/sitemap.xml">XML Sitemap</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">IntelligentWolf</h3>
+        <ul class="footer-links">
+          <li><a href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">IntelligentWolf.com</a></li>
+          <li><a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com (Dev Site)</a></li>
+          <li><a href="https://wolfstack.org" target="_blank" rel="noopener noreferrer">WolfStack</a></li>
+          <li><a href="https://wolf-grid.com" target="_blank" rel="noopener noreferrer">Wolf Territories Grid</a></li>
+          <li><a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">Wolf Basic on GitHub</a></li>
+          <li><a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">GitHub Sponsors</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <div class="status-toast" id="status-toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

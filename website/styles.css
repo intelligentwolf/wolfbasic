@@ -273,8 +273,19 @@ pre code {
   font-size: 0.95rem;
 }
 
-.desktop-nav a:hover {
+.desktop-nav a:hover,
+.desktop-nav a[aria-current="page"] {
   color: var(--text-primary);
+}
+
+.desktop-nav a[aria-current="page"] {
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+.mobile-drawer a[aria-current="page"] {
+  color: var(--accent-text);
+  font-weight: 700;
 }
 
 .header-actions {
@@ -1067,6 +1078,46 @@ p {
   gap: 10px;
   font-size: 0.85rem;
   color: var(--text-secondary);
+}
+
+/* Sub-page hero & breadcrumbs */
+.page-hero {
+  padding-block: 40px 32px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.page-hero p {
+  max-width: 72ch;
+  margin-bottom: 0;
+  font-size: 1.05rem;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.breadcrumb a {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.pillar-link {
+  margin-top: auto;
+  padding-top: 10px;
+  font-weight: 600;
+  font-size: 0.92rem;
 }
 
 /* FAQ Accordion */

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W8TNKK8W"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download Wolf Basic — Windows Installer, macOS .dmg &amp; Linux Repos</title>
+  <meta name="description" content="Download Wolf Basic Studio, wb CLI, and wb-stub for Windows (.exe Setup), macOS Apple Silicon and Intel (.dmg), or install via signed APT, DNF, Zypper, and Pacman Linux repositories.">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="author" content="IntelligentWolf Ltd">
+  <link rel="canonical" href="https://wolfbasic.com/download/">
+  <meta property="og:title" content="Download Wolf Basic — Windows, macOS &amp; Linux">
+  <meta property="og:description" content="Native Windows Setup.exe, macOS .dmg disk images, signed APT/DNF/Zypper/Pacman Linux repositories, and SHA-256 checksums.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://wolfbasic.com/download/">
+  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic.png">
+  <link rel="icon" type="image/png" href="/assets/wolfbasic.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://wolfbasic.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Download", "item": "https://wolfbasic.com/download/" }
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Wolf Basic",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "softwareVersion": "0.4.0",
+        "url": "https://wolfbasic.com/download/",
+        "downloadUrl": "https://github.com/intelligentwolf/wolfbasic/releases/latest",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
+      }
+    ]
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wb-theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Wolf Basic home">
+        <img src="/assets/wolfbasic.png" alt="" width="34" height="34">
+        <span>Wolf Basic</span>
+        <span class="brand-tag tabular" id="header-version-badge">v0.4.0</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/features/">Features</a>
+        <a href="/console-apps/">Console Apps</a>
+        <a href="/examples/">Examples</a>
+        <a href="/download/" aria-current="page">Download</a>
+        <a href="/license/">License &amp; FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false" aria-label="Switch to Forge Light theme">Light Mode</button>
+        <a class="btn btn-ghost btn-sm header-ext-link" href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm header-ext-link" href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor</a>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">&#9776;</button>
+      </div>
+    </div>
+
+    <nav class="mobile-drawer" id="mobile-drawer" hidden aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/features/">Features</a>
+      <a href="/console-apps/">Console Apps</a>
+      <a href="/examples/">Examples</a>
+      <a href="/download/" aria-current="page">Download</a>
+      <a href="/license/">License &amp; FAQ</a>
+      <a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      <a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor IntelligentWolf</a>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Download</span>
+        </nav>
+        <div class="eyebrow">Download <span id="dl-version-pill" class="tabular">v0.4.0</span></div>
+        <h1>Installers &amp; native packages for every desktop.</h1>
+        <p>Every download includes <strong>Wolf Basic Studio</strong> (<code>wb-ide</code>), the <code>wb</code> CLI compiler, <code>wb-stub</code> standalone binary packer, and all 11 example projects. Verify releases against <a href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="card-grid-4">
+          <article class="card" data-platform-card="windows">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>Windows</h2>
+              <span class="badge">x86_64</span>
+            </div>
+            <p>NSIS Setup installer with Start Menu &amp; Desktop shortcuts, <code>.vbp</code> file association, optional <code>PATH</code> setup, and uninstaller.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="windows-setup">WolfBasic-0.4.0-windows-x86_64-Setup.exe &bull; 16.7 MB</span>
+              <a class="btn btn-primary" data-asset-role="windows-setup" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-windows-x86_64-Setup.exe" target="_blank" rel="noopener noreferrer">Download Setup.exe</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="windows-zip" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-windows-x86_64.zip" target="_blank" rel="noopener noreferrer">Portable .zip (23.8 MB)</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card" data-platform-card="macos-arm">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>macOS Silicon</h2>
+              <span class="badge">arm64</span>
+            </div>
+            <p>Drag-and-drop <code>Wolf Basic Studio.app</code> disk image with bundled <code>wb</code> CLI, <code>wb-stub</code>, and examples.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="macos-arm-dmg">WolfBasic-0.4.0-macos-aarch64.dmg &bull; 26.9 MB</span>
+              <a class="btn btn-primary" data-asset-role="macos-arm-dmg" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-aarch64.dmg" target="_blank" rel="noopener noreferrer">Download .dmg</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="macos-arm-tgz" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-aarch64.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz (24.1 MB)</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card" data-platform-card="macos-intel">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>macOS Intel</h2>
+              <span class="badge">x86_64</span>
+            </div>
+            <p>Intel Mac disk image containing <code>Wolf Basic Studio.app</code>, CLI tools, and zero external dependencies.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="macos-x64-dmg">WolfBasic-0.4.0-macos-x86_64.dmg &bull; 30.0 MB</span>
+              <a class="btn btn-primary" data-asset-role="macos-x64-dmg" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-x86_64.dmg" target="_blank" rel="noopener noreferrer">Download .dmg</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="macos-x64-tgz" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-x86_64.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz (25.9 MB)</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card" data-platform-card="linux">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>Linux</h2>
+              <span class="badge">x86_64</span>
+            </div>
+            <p>Signed APT, DNF/Zypper, and Pacman repositories plus native <code>.deb</code>, <code>.rpm</code>, Arch, and portable packages.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="linux-deb">Signed repo + .deb / .rpm / Arch</span>
+              <a class="btn btn-primary" href="#linux-repos">Linux Package Repo</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="linux-deb" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.4.0_amd64.deb" target="_blank" rel="noopener noreferrer">.deb (24.4 MB)</a>
+                <a data-asset-role="linux-rpm" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1.x86_64.rpm" target="_blank" rel="noopener noreferrer">.rpm (26.3 MB)</a>
+                <a data-asset-role="linux-arch" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1-x86_64.pkg.tar.zst" target="_blank" rel="noopener noreferrer">Arch (32.7 MB)</a>
+                <a data-asset-role="linux-tgz" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-linux-x86_64.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz (35.1 MB)</a>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="repo-panel" id="linux-repos">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h2 style="margin:0;font-size:1.35rem;">Signed Linux Package Repositories</h2>
+            <span class="badge badge-success">APT &middot; DNF &middot; Zypper &middot; Pacman</span>
+          </div>
+          <p style="margin-bottom:16px;">Add the GPG-signed IntelligentWolf package repository once so your system updater keeps Wolf Basic Studio and <code>wb</code> up to date automatically on Debian, Ubuntu, Mint, Fedora, RHEL, openSUSE, Arch, and Manjaro.</p>
+
+          <div class="tablist" role="tablist" aria-label="Linux repository setup by distribution" data-tablist="linux-repo-tabs">
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-auto" aria-selected="true" aria-controls="panel-repo-auto">One-Line Setup (Recommended)</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-apt" aria-selected="false" aria-controls="panel-repo-apt" tabindex="-1">Debian / Ubuntu (APT)</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-rpm" aria-selected="false" aria-controls="panel-repo-rpm" tabindex="-1">Fedora / RHEL / openSUSE</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-arch" aria-selected="false" aria-controls="panel-repo-arch" tabindex="-1">Arch / Manjaro</button>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-auto" aria-labelledby="tab-repo-auto">
+            <div class="code-card-header">
+              <span>Auto-detect distro, verify GPG key fingerprint, configure repo &amp; install</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-auto">Copy</button>
+            </div>
+<pre id="code-repo-auto"><code>sudo bash -c "$(curl -fsSL https://wolfbasic.com/linux/setup.sh)"
+wolfbasic</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-apt" aria-labelledby="tab-repo-apt" hidden>
+            <div class="code-card-header">
+              <span>Manual APT setup (Ubuntu 22.04+ / Debian 12+ / Mint)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-apt">Copy</button>
+            </div>
+<pre id="code-repo-apt"><code>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc | sudo gpg --dearmor -o /etc/apt/keyrings/wolfbasic.gpg
+cat &lt;&lt;'EOF' | sudo tee /etc/apt/sources.list.d/wolfbasic.sources
+Types: deb
+URIs: https://wolfbasic.com/linux/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/wolfbasic.gpg
+EOF
+sudo apt-get update &amp;&amp; sudo apt-get install -y wolfbasic</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-rpm" aria-labelledby="tab-repo-rpm" hidden>
+            <div class="code-card-header">
+              <span>Manual DNF (Fedora/RHEL) or Zypper (openSUSE) setup</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-rpm">Copy</button>
+            </div>
+<pre id="code-repo-rpm"><code><span class="cmt"># Fedora / RHEL / Rocky / Alma:</span>
+sudo curl -fsSL https://wolfbasic.com/linux/wolfbasic.repo -o /etc/yum.repos.d/wolfbasic.repo
+sudo dnf install -y wolfbasic
+
+<span class="cmt"># openSUSE:</span>
+sudo zypper addrepo --refresh --check https://wolfbasic.com/linux/rpm wolfbasic
+sudo zypper install wolfbasic</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-arch" aria-labelledby="tab-repo-arch" hidden>
+            <div class="code-card-header">
+              <span>Manual Pacman repository (or download the AUR PKGBUILD)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-arch">Copy</button>
+            </div>
+<pre id="code-repo-arch"><code>curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc -o /tmp/wb-key.asc
+sudo pacman-key --add /tmp/wb-key.asc
+sudo pacman-key --lsign-key D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4
+printf '\n[wolfbasic]\nSigLevel = Required DatabaseRequired\nServer = https://wolfbasic.com/linux/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu --needed wolfbasic</code></pre>
+          </div>
+
+          <div class="repo-meta-row">
+            <span>Signing Key Fingerprint: <code class="tabular">D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4</code></span>
+            <div class="dl-alt-links">
+              <a href="https://wolfbasic.com/linux/wolfbasic-archive-key.asc" target="_blank" rel="noopener noreferrer">Public Key (.asc)</a>
+              <a href="https://wolfbasic.com/linux/setup.sh" target="_blank" rel="noopener noreferrer">Inspect setup.sh</a>
+              <a href="https://wolfbasic.com/linux/aur/PKGBUILD" target="_blank" rel="noopener noreferrer">Arch PKGBUILD</a>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:32px;">
+          <h2>Quick Start Commands</h2>
+          <div class="tablist" role="tablist" aria-label="Quick start commands by platform" data-tablist="quickstart-tabs">
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-linux" aria-selected="true" aria-controls="panel-qs-linux">Linux</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-macos" aria-selected="false" aria-controls="panel-qs-macos" tabindex="-1">macOS</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-windows" aria-selected="false" aria-controls="panel-qs-windows" tabindex="-1">Windows</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-source" aria-selected="false" aria-controls="panel-qs-source" tabindex="-1">Build from Source (Rust 1.95+)</button>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-linux" aria-labelledby="tab-qs-linux">
+            <div class="code-card-header">
+              <span>Install from the signed Linux repo and build a project</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-linux">Copy</button>
+            </div>
+<pre id="code-qs-linux"><code>sudo bash -c "$(curl -fsSL https://wolfbasic.com/linux/setup.sh)"
+wolfbasic
+wb new MyService --console
+wb build /opt/wolfbasic/examples/console_hello/ConsoleHello.vbp -o ./ConsoleHello
+./ConsoleHello World</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-macos" aria-labelledby="tab-qs-macos" hidden>
+            <div class="code-card-header">
+              <span>Install Wolf Basic Studio.app from the .dmg disk image</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-macos">Copy</button>
+            </div>
+<pre id="code-qs-macos"><code><span class="cmt"># 1. Open WolfBasic-0.4.0-macos-aarch64.dmg (or x86_64) and drag Wolf Basic Studio.app to Applications</span>
+<span class="cmt"># 2. Clear quarantine flag on first launch (ad-hoc signed):</span>
+xattr -dr com.apple.quarantine "/Applications/Wolf Basic Studio.app"
+open "/Applications/Wolf Basic Studio.app"</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-windows" aria-labelledby="tab-qs-windows" hidden>
+            <div class="code-card-header">
+              <span>Run WolfBasic-0.4.0-windows-x86_64-Setup.exe (adds wb to PATH)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-windows">Copy</button>
+            </div>
+<pre id="code-qs-windows"><code>wolfbasic
+wb new MyService --console
+wb check examples\data_binding_demo\DataDemo.vbp
+wb build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-source" aria-labelledby="tab-qs-source" hidden>
+            <div class="code-card-header">
+              <span>Clone and build from source with Cargo (edition 2024)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-source">Copy</button>
+            </div>
+<pre id="code-qs-source"><code>git clone https://github.com/intelligentwolf/wolfbasic.git
+cd wolfbasic
+cargo test --workspace
+./wolfbasic</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <img src="/assets/wolfbasic.png" alt="" width="28" height="28" style="border-radius:6px;">
+          <strong>Wolf Basic</strong>
+        </div>
+        <p style="font-size:0.9rem;margin-bottom:8px;">
+          Copyright &copy; 2026 IntelligentWolf Ltd<br>
+          Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
+        </p>
+        <p style="font-size:0.85rem;margin-bottom:8px;">
+          IDE &amp; CLI: GPL-3.0-or-later &middot; Runtime, UI, Stub &amp; Core: MIT OR Apache-2.0
+        </p>
+        <p style="font-size:0.8rem;margin-bottom:0;">
+          Wolf Basic is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. All third-party product names referenced for compatibility remain the property of their respective owners.
+        </p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">Documentation &amp; Project</h3>
+        <ul class="footer-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/features/">VB6 Compatibility &amp; Features</a></li>
+          <li><a href="/console-apps/">Windowless Console Apps &amp; CLI</a></li>
+          <li><a href="/examples/">Example Projects</a></li>
+          <li><a href="/download/">Downloads &amp; Linux Repos</a></li>
+          <li><a href="/license/">Split License &amp; FAQ</a></li>
+          <li><a href="/llms.txt">AI Index (llms.txt)</a></li>
+          <li><a href="/sitemap.xml">XML Sitemap</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">IntelligentWolf</h3>
+        <ul class="footer-links">
+          <li><a href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">IntelligentWolf.com</a></li>
+          <li><a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com (Dev Site)</a></li>
+          <li><a href="https://wolfstack.org" target="_blank" rel="noopener noreferrer">WolfStack</a></li>
+          <li><a href="https://wolf-grid.com" target="_blank" rel="noopener noreferrer">Wolf Territories Grid</a></li>
+          <li><a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">Wolf Basic on GitHub</a></li>
+          <li><a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">GitHub Sponsors</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <div class="status-toast" id="status-toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

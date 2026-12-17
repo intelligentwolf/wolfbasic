@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W8TNKK8W"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VB6 Compatibility, Data Binding &amp; Controls | Wolf Basic</title>
+  <meta name="description" content="Explore Wolf Basic Studio's Form Designer, VB6-compatible .vbp/.frm/.bas/.cls compiler, WithEvents classes, SQLite/MariaDB/REST data binding, DataGrid, MSFlexGrid, Inet, and Winsock controls.">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="author" content="IntelligentWolf Ltd">
+  <link rel="canonical" href="https://wolfbasic.com/features/">
+  <meta property="og:title" content="VB6 Compatibility, Data Binding &amp; Controls | Wolf Basic">
+  <meta property="og:description" content="Visual Form Designer, OOP classes, two-way SQLite/MariaDB/REST data binding, grids, and native networking compiled to single Rust binaries.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://wolfbasic.com/features/">
+  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic.png">
+  <link rel="icon" type="image/png" href="/assets/wolfbasic.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://wolfbasic.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Features", "item": "https://wolfbasic.com/features/" }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "VB6-Compatible IDE, Language, Data Binding & Controls in Wolf Basic",
+        "url": "https://wolfbasic.com/features/",
+        "author": { "@type": "Organization", "name": "IntelligentWolf Ltd", "url": "https://intelligentwolf.com" },
+        "description": "Technical overview of Wolf Basic Studio, .vbp/.frm/.bas/.cls compilation, WithEvents classes, two-way data binding for SQLite/MariaDB/REST/JSON/CSV, and native networking controls."
+      }
+    ]
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wb-theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Wolf Basic home">
+        <img src="/assets/wolfbasic.png" alt="" width="34" height="34">
+        <span>Wolf Basic</span>
+        <span class="brand-tag tabular" id="header-version-badge">v0.4.0</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/features/" aria-current="page">Features</a>
+        <a href="/console-apps/">Console Apps</a>
+        <a href="/examples/">Examples</a>
+        <a href="/download/">Download</a>
+        <a href="/license/">License &amp; FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false" aria-label="Switch to Forge Light theme">Light Mode</button>
+        <a class="btn btn-ghost btn-sm header-ext-link" href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm header-ext-link" href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor</a>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">&#9776;</button>
+      </div>
+    </div>
+
+    <nav class="mobile-drawer" id="mobile-drawer" hidden aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/features/" aria-current="page">Features</a>
+      <a href="/console-apps/">Console Apps</a>
+      <a href="/examples/">Examples</a>
+      <a href="/download/">Download</a>
+      <a href="/license/">License &amp; FAQ</a>
+      <a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      <a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor IntelligentWolf</a>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Features</span>
+        </nav>
+        <div class="eyebrow">IDE, Compiler &amp; Controls</div>
+        <h1>Everything you loved in VB6, rebuilt in pure Rust.</h1>
+        <p>Wolf Basic parses classic <code>.vbp</code>, <code>.frm</code>, <code>.bas</code>, and <code>.cls</code> files (UTF-8 &amp; CP1252) and compiles them into fast native executables without JVM, Wine, or external runtime installers.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="card-grid-3">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">IDE</div>
+            <h2>Wolf Basic Studio Designer</h2>
+            <p>Snap-to-grid Form Designer, Toolbox, categorized &amp; A–Z Properties/Events inspector with RGB/system color pickers and <code>BeginProperty Font</code> round-tripping, Context Autocomplete (<code>Ctrl+Space</code>), Recent Projects, Forge Dark/Light themes, and Live Immediate Window.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">OOP</div>
+            <h2>Modules, Classes &amp; WithEvents</h2>
+            <p>Standard <code>.bas</code> modules with qualified <code>Module.Proc</code> calls and <code>Sub Main</code>, Class modules with <code>Property Get/Let/Set</code>, <code>Class_Initialize</code> and deterministic <code>Class_Terminate</code>, custom <code>Event</code>/<code>RaiseEvent</code>, multicast <code>WithEvents</code>, control arrays, and <code>On Error</code> handling.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">UI</div>
+            <h2>Classic &amp; Extended Controls</h2>
+            <p><code>Form</code>, <code>Label</code>, <code>TextBox</code>, <code>CommandButton</code>, <code>CheckBox</code>, <code>OptionButton</code>, <code>Frame</code>, <code>ListBox</code>, <code>ComboBox</code>, <code>HScrollBar</code>, <code>VScrollBar</code>, <code>Timer</code>, <code>PictureBox</code>, <code>Image</code>, <code>Shape</code>, <code>Line</code>, <code>MSFlexGrid</code>, <code>DataGrid</code>, <code>ListView</code>, <code>TreeView</code>, <code>TabStrip</code>, <code>StatusBar</code>, <code>ProgressBar</code>, <code>Slider</code>, and <code>CommonDialog</code>.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">DB</div>
+            <h2>Two-Way Data Binding</h2>
+            <p>Bind <code>TextBox</code>, <code>Label</code>, <code>CheckBox</code>, <code>OptionButton</code>, <code>ComboBox</code>, scroll/slider controls, and <code>DataGrid</code> directly to <code>VB.Data</code> / <code>Adodc</code> with live two-way updates and full <code>Recordset</code> cursor navigation.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">NET</div>
+            <h2>Inet &amp; Winsock Networking</h2>
+            <p>Built-in <code>Inet</code> (HTTP/HTTPS synchronous <code>OpenURL</code> and async <code>Execute</code> with pure-Rust <code>rustls</code>) and <code>Winsock</code> (TCP/UDP clients, server <code>Listen</code>/<code>Accept</code>, <code>DataArrival</code>, <code>SendData</code>).</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">EXE</div>
+            <h2>Single-Binary Make Exe</h2>
+            <p>Click <strong>File &rarr; Make Executable</strong> or run <code>wb build</code> to append compiled bytecode onto the cross-platform <code>wb-stub</code> runtime. Ships as one self-contained executable with MIT/Apache-2.0 runtime licensing.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">VB.Data &amp; Adodc Backends</div>
+          <h2>Connect SQLite, MariaDB, REST APIs, JSON, and CSV out of the box.</h2>
+          <p>Point <code>DatabaseName</code> or <code>ConnectionString</code> at any supported backend and use the exact same <code>Recordset</code> API and bound UI controls.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Backend</th>
+                <th>Connection String Examples</th>
+                <th>Capabilities</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>SQLite</strong> (Bundled)</td>
+                <td><code>:memory:</code>, <code>app.db</code>, <code>sqlite://data.sqlite</code></td>
+                <td>Zero external DLLs; full SQL DDL/DML, transactions, two-way bound CRUD</td>
+              </tr>
+              <tr>
+                <td><strong>MariaDB / MySQL</strong></td>
+                <td><code>mariadb://user:pass@host:3306/db</code>, <code>Server=...;Database=...;Uid=...;Pwd=...</code></td>
+                <td>Pure-Rust TLS (<code>rustls</code>), live queries, <code>ExecuteSql</code>, bound updates</td>
+              </tr>
+              <tr>
+                <td><strong>HTTP / JSON REST</strong></td>
+                <td><code>https://api.example.com/items</code></td>
+                <td>Nested <code>RecordSource</code> JSON dot-paths, custom headers, GET/POST/PUT/DELETE mapping</td>
+              </tr>
+              <tr>
+                <td><strong>Local JSON &amp; CSV</strong></td>
+                <td><code>records.json</code>, <code>export.csv</code></td>
+                <td>Two-way edit, <code>AddNew</code>/<code>Update</code>/<code>Delete</code>, and atomic file persistence</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="hero-ctas" style="margin-top:28px;">
+          <a class="btn btn-primary" href="/download/">Download Wolf Basic v0.4.0</a>
+          <a class="btn btn-secondary" href="/examples/">Browse Code Examples</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <img src="/assets/wolfbasic.png" alt="" width="28" height="28" style="border-radius:6px;">
+          <strong>Wolf Basic</strong>
+        </div>
+        <p style="font-size:0.9rem;margin-bottom:8px;">
+          Copyright &copy; 2026 IntelligentWolf Ltd<br>
+          Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
+        </p>
+        <p style="font-size:0.85rem;margin-bottom:8px;">
+          IDE &amp; CLI: GPL-3.0-or-later &middot; Runtime, UI, Stub &amp; Core: MIT OR Apache-2.0
+        </p>
+        <p style="font-size:0.8rem;margin-bottom:0;">
+          Wolf Basic is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. All third-party product names referenced for compatibility remain the property of their respective owners.
+        </p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">Documentation &amp; Project</h3>
+        <ul class="footer-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/features/">VB6 Compatibility &amp; Features</a></li>
+          <li><a href="/console-apps/">Windowless Console Apps &amp; CLI</a></li>
+          <li><a href="/examples/">Example Projects</a></li>
+          <li><a href="/download/">Downloads &amp; Linux Repos</a></li>
+          <li><a href="/license/">Split License &amp; FAQ</a></li>
+          <li><a href="/llms.txt">AI Index (llms.txt)</a></li>
+          <li><a href="/sitemap.xml">XML Sitemap</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">IntelligentWolf</h3>
+        <ul class="footer-links">
+          <li><a href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">IntelligentWolf.com</a></li>
+          <li><a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com (Dev Site)</a></li>
+          <li><a href="https://wolfstack.org" target="_blank" rel="noopener noreferrer">WolfStack</a></li>
+          <li><a href="https://wolf-grid.com" target="_blank" rel="noopener noreferrer">Wolf Territories Grid</a></li>
+          <li><a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">Wolf Basic on GitHub</a></li>
+          <li><a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">GitHub Sponsors</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <div class="status-toast" id="status-toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
