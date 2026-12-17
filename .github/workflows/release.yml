@@ -8,15 +8,23 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  ARTIFACT_SIGNING_ENDPOINT: "https://neu.codesigning.azure.net"
+  ARTIFACT_SIGNING_ACCOUNT: "intelligentwolf-signing"
+  ARTIFACT_SIGNING_PROFILE: "wolfviewer-public"
+  SIGNING_SUBJECT_CN: "IntelligentWolf Ltd"
 
 jobs:
   build:
     name: Build (${{ matrix.platform }})
+    environment: release
     runs-on: ${{ matrix.os }}
+    env:
+      WB_SIGN: ${{ matrix.platform == 'windows-x86_64' && vars.AZURE_CLIENT_ID != '' && vars.WB_WINDOWS_SIGN == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -174,7 +182,36 @@ jobs:
             "$app/Contents/MacOS/wb" check "$app/Contents/Resources/examples/console_hello/ConsoleHello.vbp"
           fi
 
-      - name: Package Windows portable .zip & NSIS Setup installer
+      - name: "Signing: .NET 8 runtime for Artifact Signing"
+        if: env.WB_SIGN == 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: "Signing: prepare signtool & metadata"
+        if: env.WB_SIGN == 'true'
+        shell: pwsh
+        run: .github/scripts/wolfbasic-sign-windows.ps1 -Stage prepare
+
+      - name: "Signing: Azure login (binaries)"
+        if: env.WB_SIGN == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: "Signing: sign Windows executables"
+        if: env.WB_SIGN == 'true'
+        shell: pwsh
+        run: |
+          .github/scripts/wolfbasic-sign-windows.ps1 -Stage sign -Files @(
+            "target/${{ matrix.target }}/release/wb-ide.exe",
+            "target/${{ matrix.target }}/release/wb.exe",
+            "target/${{ matrix.target }}/release/wb-stub.exe"
+          )
+
+      - name: Build Windows portable .zip & NSIS Setup installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -223,7 +260,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "makensis exited with $LASTEXITCODE" }
           if (-not (Test-Path -LiteralPath $outExe)) { throw "Installer not created: $outExe" }
 
-          # Smoke test silent install + installed CLI + silent uninstall
+      - name: "Signing: Azure login (installer)"
+        if: env.WB_SIGN == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: "Signing: sign Windows installer"
+        if: env.WB_SIGN == 'true'
+        shell: pwsh
+        run: .github/scripts/wolfbasic-sign-windows.ps1 -Stage sign -Files @("dist/WolfBasic-$($env:VERSION)-${{ matrix.platform }}-Setup.exe")
+
+      - name: Smoke test Windows NSIS Setup installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $outExe = (Resolve-Path "dist/WolfBasic-$($env:VERSION)-${{ matrix.platform }}-Setup.exe").Path
           $testDir = Join-Path $env:RUNNER_TEMP "wb-install-test"
           if (Test-Path $testDir) { Remove-Item -Recurse -Force $testDir }
           $iproc = Start-Process -FilePath $outExe -ArgumentList "/S", "/D=$testDir" -Wait -PassThru

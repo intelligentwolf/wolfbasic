@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wolf Basic — VB6-Compatible IDE, Compiler &amp; Native Rust Runtime</title>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W8TNKK8W"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <meta name="description" content="Wolf Basic compiles VB6-compatible .vbp projects, .frm forms, .bas modules, .cls classes, and windowless console services into single native Rust binaries for Windows, macOS, and Linux.">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="author" content="IntelligentWolf Ltd">
+  <meta name="geo.region" content="GB-HRT">
+  <meta name="geo.placename" content="Watford, United Kingdom">
+  <meta name="theme-color" content="#15191E" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F2F0EC" media="(prefers-color-scheme: light)">
+  <link rel="canonical" href="https://wolfbasic.com/">
+  <meta property="og:title" content="Wolf Basic — VB6-Compatible IDE, Compiler &amp; Native Rust Runtime">
+  <meta property="og:description" content="Write .vbp projects, .frm visual forms, .bas modules, .cls classes, and windowless console services compiled into native executables for Windows, macOS, and Linux.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://wolfbasic.com/">
+  <meta property="og:site_name" content="Wolf Basic">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic.png">
+  <meta property="og:image:alt" content="Wolf Basic application icon">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Wolf Basic — VB6-Compatible IDE, Compiler &amp; Native Rust Runtime">
+  <meta name="twitter:description" content="Compile VB6-compatible forms, modules, classes, data binding, and windowless console apps into single native Rust executables for Windows, macOS, and Linux.">
+  <meta name="twitter:image" content="https://wolfbasic.com/assets/wolfbasic.png">
+  <link rel="icon" type="image/png" href="assets/wolfbasic.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://wolfbasic.com/#website",
+        "url": "https://wolfbasic.com/",
+        "name": "Wolf Basic",
+        "description": "VB6-compatible visual IDE, compiler, pure-Rust bytecode VM, and standalone native executable packer by IntelligentWolf Ltd.",
+        "inLanguage": "en-GB",
+        "publisher": { "@id": "https://wolfbasic.com/#organization" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://wolfbasic.com/#organization",
+        "name": "IntelligentWolf Ltd",
+        "url": "https://intelligentwolf.com",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://wolfbasic.com/assets/wolfbasic.png"
+        },
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Oak House, Reeds Crescent",
+          "addressLocality": "Watford",
+          "postalCode": "WD24 4QP",
+          "addressCountry": "GB"
+        },
+        "sameAs": [
+          "https://intelligentwolf.com",
+          "https://wolf.uk.com",
+          "https://github.com/intelligentwolf",
+          "https://github.com/intelligentwolf/wolfbasic",
+          "https://wolfstack.org",
+          "https://wolf-grid.com"
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://wolfbasic.com/#software",
+        "name": "Wolf Basic",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "softwareVersion": "0.4.0",
+        "url": "https://wolfbasic.com/",
+        "downloadUrl": "https://github.com/intelligentwolf/wolfbasic/releases/latest",
+        "codeRepository": "https://github.com/intelligentwolf/wolfbasic",
+        "license": "https://github.com/intelligentwolf/wolfbasic/blob/main/LICENSE",
+        "author": { "@id": "https://wolfbasic.com/#organization" },
+        "publisher": { "@id": "https://wolfbasic.com/#organization" },
+        "description": "A VB6-compatible visual IDE (Wolf Basic Studio), compiler, pure-Rust bytecode VM, two-way data binding runtime, and windowless console application builder.",
+        "featureList": [
+          "Snap-to-grid visual Form Designer and Properties/Events Inspector",
+          "VB6-compatible .vbp, .frm, .bas, and .cls project compiler and Rust bytecode VM",
+          "Windowless Console Applications with hidden frmConsole component host for VB.Timer, VB.Data, Inet, and Winsock",
+          "Two-way data binding for SQLite, MariaDB/MySQL, HTTP/JSON REST APIs, JSON, and CSV",
+          "Standalone native single-binary compilation for Windows, macOS, and Linux"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "GBP"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://wolfbasic.com/#faqpage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Wolf Basic and what VB6 files does it support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Wolf Basic is an independent IDE, compiler, and pure-Rust runtime by IntelligentWolf Ltd that parses and compiles classic VB6-compatible .vbp projects, .frm forms, .bas modules, and .cls classes (both UTF-8 and CP1252) into native applications for Windows, macOS, and Linux."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can applications compiled with Wolf Basic be sold commercially?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Wolf Basic uses a split license: the Wolf Basic Studio IDE and CLI (wb-ide and wb-cli) are licensed under GPL-3.0-or-later, while the runtime, UI, stub, compiler, and syntax crates (wb-runtime, wb-ui, wb-stub, wb-compiler, wb-syntax) are dual-licensed under MIT OR Apache-2.0. Standalone executables produced by wb build or Make Executable carry zero GPL obligations."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Wolf Basic build windowless console apps and background services?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Type=Console projects start in Sub Main() without opening any window, support Console.WriteLine, Console.ReadLine, Console.WriteError, Console.Arg, Console.Env, and Command$, and can include a hidden frmConsole form (Visible = False) to run VB.Timer, VB.Data, Inet, and Winsock controls headlessly."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which databases and APIs does Wolf Basic data binding support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Wolf Basic includes bundled SQLite, MariaDB/MySQL via pure-Rust TLS, HTTP/JSON REST APIs, and local JSON and CSV files, supporting two-way control binding through VB.Data / Adodc and a VB6-compatible Recordset API."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do standalone executables require installing Rust or external runtimes?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Running wb build or Make Executable packs your compiled bytecode bundle directly onto the native wb-stub binary. SQLite is statically bundled and TLS uses pure-Rust rustls, so end users only need the single compiled executable."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wb-theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Wolf Basic home">
+        <img src="assets/wolfbasic.png" alt="" width="34" height="34">
+        <span>Wolf Basic</span>
+        <span class="brand-tag tabular" id="header-version-badge">v0.4.0</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#examples">Examples</a>
+        <a href="#download">Download</a>
+        <a href="#license">License</a>
+        <a href="#faq">FAQ</a>
+        <a href="#about">About</a>
+      </nav>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class="theme-btn"
+          id="theme-toggle"
+          aria-pressed="false"
+          aria-label="Switch to Forge Light theme"
+        >Light Mode</button>
+        <a class="btn btn-ghost btn-sm header-ext-link" href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm header-ext-link" href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor</a>
+        <button
+          type="button"
+          class="nav-toggle"
+          id="nav-toggle"
+          aria-expanded="false"
+          aria-controls="mobile-drawer"
+          aria-label="Open navigation menu"
+        >&#9776;</button>
+      </div>
+    </div>
+
+    <nav class="mobile-drawer" id="mobile-drawer" hidden aria-label="Mobile navigation">
+      <a href="#features">Features</a>
+      <a href="#examples">Examples</a>
+      <a href="#download">Download</a>
+      <a href="#license">License</a>
+      <a href="#faq">FAQ</a>
+      <a href="#about">About IntelligentWolf</a>
+      <a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      <a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor IntelligentWolf</a>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero + Interactive Wolf Basic Studio Preview -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">Built in Rust by IntelligentWolf Ltd</div>
+          <h1>Classic VB6 productivity. Native Rust binaries.</h1>
+          <p class="hero-lead">
+            <strong>Wolf Basic</strong> brings together <strong>Wolf Basic Studio</strong>, a VB6-compatible compiler, pure-Rust bytecode VM, visual Form Designer, SQLite/MariaDB/REST data binding, and windowless Console applications — compiling into single native executables for Windows, macOS, and Linux.
+          </p>
+          <div class="hero-ctas">
+            <a
+              class="btn btn-primary"
+              id="hero-download-btn"
+              href="https://github.com/intelligentwolf/wolfbasic/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Download <span id="hero-version-text" class="tabular">v0.4.0</span></a>
+            <a
+              class="btn btn-secondary"
+              href="#download"
+            >All Platforms &amp; CLI</a>
+            <a
+              class="btn btn-ghost"
+              href="https://github.com/intelligentwolf/wolfbasic"
+              target="_blank"
+              rel="noopener noreferrer"
+            >View Source</a>
+          </div>
+          <div class="hero-meta">
+            <span><i class="dot-ok" aria-hidden="true"></i> Zero GPL obligations on compiled binaries</span>
+            <span><i class="dot-ok" aria-hidden="true"></i> Bundled SQLite &amp; pure-Rust TLS</span>
+            <span><i class="dot-ok" aria-hidden="true"></i> Windows, macOS &amp; Linux</span>
+          </div>
+        </div>
+
+        <!-- Interactive Studio Preview -->
+        <div class="ide-shell" aria-label="Interactive Wolf Basic Studio preview">
+          <div class="ide-titlebar">
+            <span class="ide-dots" aria-hidden="true">
+              <i style="background:#E05252"></i>
+              <i style="background:#D99026"></i>
+              <i style="background:#3FA86B"></i>
+            </span>
+            <span>Wolf Basic Studio — <span id="ide-window-project">WolfApp1.vbp</span></span>
+            <span class="mono" style="font-size:0.75rem;opacity:0.85;">F5 Run</span>
+          </div>
+
+          <div class="ide-toolbar">
+            <div class="ide-tabs" role="tablist" aria-label="IDE preview mode" data-tablist="ide-preview">
+              <button type="button" class="ide-tab-btn" role="tab" id="tab-ide-form" aria-selected="true" aria-controls="panel-ide-form">Form Designer</button>
+              <button type="button" class="ide-tab-btn" role="tab" id="tab-ide-code" aria-selected="false" aria-controls="panel-ide-code" tabindex="-1">Code Editor</button>
+              <button type="button" class="ide-tab-btn" role="tab" id="tab-ide-console" aria-selected="false" aria-controls="panel-ide-console" tabindex="-1">Console App</button>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-primary btn-sm" id="ide-run-sim-btn">Test Action</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="ide-clear-log-btn">Clear</button>
+            </div>
+          </div>
+
+          <!-- Panel 1: Form Designer -->
+          <div role="tabpanel" id="panel-ide-form" aria-labelledby="tab-ide-form">
+            <div class="ide-body">
+              <aside class="ide-toolbox" aria-label="Toolbox controls">
+                <div class="ide-pane-label">Toolbox</div>
+                <ul class="tool-list">
+                  <li class="tool-item">Pointer</li>
+                  <li class="tool-item active">CommandButton</li>
+                  <li class="tool-item">TextBox</li>
+                  <li class="tool-item">Label</li>
+                  <li class="tool-item">DataGrid</li>
+                  <li class="tool-item">VB.Data</li>
+                  <li class="tool-item">Timer</li>
+                  <li class="tool-item">Inet / Winsock</li>
+                </ul>
+              </aside>
+
+              <div class="ide-stage">
+                <div class="vb-form-mock">
+                  <div class="vb-form-title">
+                    <span>Form1 — WolfApp1</span>
+                    <span aria-hidden="true">&#9633; &times;</span>
+                  </div>
+                  <div class="vb-form-client">
+                    <button type="button" class="vb-btn" id="mock-say-hello">Say Hello</button>
+                    <div class="vb-label-out" id="mock-lbl-status">lblStatus.Caption = "Ready."</div>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="ide-inspector" aria-label="Properties inspector">
+                <div class="ide-pane-label">Properties</div>
+                <table class="prop-table">
+                  <tbody>
+                    <tr><td>(Name)</td><td>cmdHello</td></tr>
+                    <tr><td>Caption</td><td>Say Hello</td></tr>
+                    <tr><td>Left</td><td class="tabular">600</td></tr>
+                    <tr><td>Top</td><td class="tabular">600</td></tr>
+                    <tr><td>Width</td><td class="tabular">1920</td></tr>
+                    <tr><td>Event</td><td>Click</td></tr>
+                  </tbody>
+                </table>
+              </aside>
+            </div>
+          </div>
+
+          <!-- Panel 2: Code Editor -->
+          <div role="tabpanel" id="panel-ide-code" aria-labelledby="tab-ide-code" hidden>
+            <div class="ide-body">
+              <aside class="ide-toolbox">
+                <div class="ide-pane-label">Project</div>
+                <ul class="tool-list">
+                  <li class="tool-item active">Form1.frm</li>
+                  <li class="tool-item">modDb.bas</li>
+                  <li class="tool-item">clsWorker.cls</li>
+                </ul>
+              </aside>
+
+              <div class="ide-stage code-stage ide-stage-wide">
+<pre><code><span class="kw">Option Explicit</span>
+<span class="kw">Private WithEvents</span> mWorker <span class="kw">As</span> clsWorker
+
+<span class="kw">Private Sub</span> <span class="fn">cmdHello_Click</span>()
+    <span class="kw">Dim</span> rows <span class="kw">As Long</span>
+    datContacts.Refresh
+    rows = datContacts.Recordset.RecordCount
+    lblStatus.Caption = <span class="str">"Loaded "</span> &amp; <span class="fn">CStr</span>(rows) &amp; <span class="str">" records."</span>
+    <span class="fn">Debug.Print</span> <span class="str">"Button clicked! rows="</span> &amp; <span class="fn">CStr</span>(rows)
+<span class="kw">End Sub</span></code></pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: Console App + Hidden Component Form -->
+          <div role="tabpanel" id="panel-ide-console" aria-labelledby="tab-ide-console" hidden>
+            <div class="ide-body">
+              <aside class="ide-toolbox">
+                <div class="ide-pane-label">Console Host</div>
+                <ul class="tool-list">
+                  <li class="tool-item active">modMain.bas</li>
+                  <li class="tool-item">frmConsole</li>
+                  <li class="tool-item">VB.Timer</li>
+                  <li class="tool-item">VB.Data</li>
+                </ul>
+              </aside>
+
+              <div class="ide-stage code-stage ide-stage-wide">
+<pre><code><span class="cmt">' Type=Console | Zero GUI windows | Hidden frmConsole hosts Timer &amp; SQLite</span>
+<span class="kw">Public Sub</span> <span class="fn">Main</span>()
+    <span class="kw">Dim</span> svc <span class="kw">As String</span>
+    svc = GetOption(<span class="str">"--service"</span>, <span class="fn">IIf</span>(Console.Env(<span class="str">"SERVICE_NAME"</span>) &lt;&gt; <span class="str">""</span>, Console.Env(<span class="str">"SERVICE_NAME"</span>), <span class="str">"WolfMon"</span>))
+    Console.WriteLine <span class="str">"Starting "</span> &amp; App.Title &amp; <span class="str">" ("</span> &amp; svc &amp; <span class="str">")"</span>
+    <span class="kw">Load</span> frmConsole
+    frmConsole.tmrHeartbeat.Interval = 500
+    frmConsole.tmrHeartbeat.Enabled = <span class="kw">True</span>
+<span class="kw">End Sub</span></code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="ide-dock">
+            <div class="ide-dock-head">
+              <span id="ide-dock-title">Immediate Window</span>
+              <span id="ide-dock-status" style="color:var(--success);">Ready</span>
+            </div>
+            <pre class="ide-console-log" id="ide-console-log" aria-live="polite">&gt; Click "Say Hello" or "Simulate Click" to interact with the Wolf Basic preview.</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Features -->
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Capabilities</div>
+          <h2>Everything you loved in VB6, rebuilt for modern systems.</h2>
+          <p>Wolf Basic parses classic <code>.vbp</code>, <code>.frm</code>, <code>.bas</code>, and <code>.cls</code> files (UTF-8 &amp; CP1252) and compiles them to bytecode executed by a fast, zero-dependency Rust runtime.</p>
+        </div>
+
+        <div class="card-grid-3">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">IDE</div>
+            <h3>Wolf Basic Studio Designer</h3>
+            <p>Snap-to-grid Form Designer, Toolbox, categorized &amp; A–Z Properties/Events inspector with color pickers and font editing, Context Autocomplete (<code>Ctrl+Space</code>), Recent Projects, Forge Dark/Light themes, and Live Immediate Window.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">CLI</div>
+            <h3>Windowless Console Applications</h3>
+            <p>Create <code>Type=Console</code> apps via the New Project wizard or <code>wb new --console</code>. Run <code>Sub Main()</code> with <code>Console.WriteLine</code>, <code>ReadLine</code>, <code>Arg</code>, <code>Env</code>, <code>Command$</code>, plus a hidden <code>frmConsole</code> component host for <code>Timer</code>, <code>Data</code>, <code>Inet</code> &amp; <code>Winsock</code>.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">OOP</div>
+            <h3>Modules, Classes &amp; Events</h3>
+            <p>Standard <code>.bas</code> modules with qualified <code>Module.Proc</code> calls, Class modules with <code>Property Get/Let/Set</code>, <code>Class_Initialize</code> and deterministic <code>Class_Terminate</code>, custom <code>Event</code>/<code>RaiseEvent</code>, multicast <code>WithEvents</code>, and control arrays.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">DB</div>
+            <h3>Two-Way Data Binding</h3>
+            <p>Bind <code>TextBox</code>, <code>Label</code>, <code>CheckBox</code>, <code>ComboBox</code>, and <code>DataGrid</code> to <code>VB.Data</code> / <code>Adodc</code> backed by bundled <strong>SQLite</strong>, <strong>MariaDB / MySQL</strong>, <strong>HTTP/JSON REST APIs</strong>, or local <strong>JSON / CSV</strong> files.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">NET</div>
+            <h3>Rich Controls &amp; Networking</h3>
+            <p>Includes <code>MSFlexGrid</code>, <code>DataGrid</code>, <code>ListView</code>, <code>TreeView</code>, <code>TabStrip</code>, <code>StatusBar</code>, <code>ProgressBar</code>, <code>Slider</code>, <code>CommonDialog</code>, <code>Timer</code>, <code>Inet</code> (HTTP/HTTPS), and <code>Winsock</code> (TCP/UDP sockets).</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">EXE</div>
+            <h3>Single-Binary Deployment</h3>
+            <p>Package any project into a standalone native binary using <strong>File &rarr; Make Executable</strong> or <code>wb build</code>. No external runtime installer, JVM, or .NET redistributable needed.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Code Examples Showcase -->
+    <section class="section" id="examples">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Code Showcase</div>
+          <h2>Inspect real Wolf Basic projects.</h2>
+          <p>Eleven complete sample projects ship in the repository covering desktop GUIs, event handling, databases, networking, and headless console tools.</p>
+        </div>
+
+        <div class="tablist" role="tablist" aria-label="Featured sample projects" data-tablist="examples-tabs">
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-console" aria-selected="true" aria-controls="panel-ex-console">Console Timer + SQLite</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-data" aria-selected="false" aria-controls="panel-ex-data" tabindex="-1">Data Binding (SQLite / MariaDB)</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-events" aria-selected="false" aria-controls="panel-ex-events" tabindex="-1">Classes &amp; WithEvents</button>
+          <button type="button" class="tab-btn" role="tab" id="tab-ex-log" aria-selected="false" aria-controls="panel-ex-log" tabindex="-1">CLI Log Analyzer</button>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-console" aria-labelledby="tab-ex-console">
+          <div class="code-card-header">
+            <span><strong>examples/console_timer_service/frmConsole.frm</strong> — Hidden Component Form (Zero Windows)</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-console">Copy</button>
+          </div>
+<pre id="code-ex-console"><code><span class="kw">Private Sub</span> <span class="fn">Form_Load</span>()
+    TickCount = 0
+    MaxTicks = 3
+    datMetrics.DatabaseName = <span class="str">":memory:"</span>
+    datMetrics.ExecuteSql <span class="str">"CREATE TABLE IF NOT EXISTS heartbeats (id INTEGER PRIMARY KEY AUTOINCREMENT, service TEXT, seq INTEGER, recorded_at TEXT)"</span>
+    datMetrics.RecordSource = <span class="str">"heartbeats"</span>
+    datMetrics.Refresh
+<span class="kw">End Sub</span>
+
+<span class="kw">Private Sub</span> <span class="fn">tmrHeartbeat_Timer</span>()
+    TickCount = TickCount + 1
+    datMetrics.ExecuteSql <span class="str">"INSERT INTO heartbeats (service, seq, recorded_at) VALUES ('"</span> &amp; ServiceLabel &amp; <span class="str">"', "</span> &amp; <span class="fn">CStr</span>(TickCount) &amp; <span class="str">", '"</span> &amp; <span class="fn">Format$</span>(<span class="fn">Now</span>, <span class="str">"yyyy-mm-dd hh:nn:ss"</span>) &amp; <span class="str">"')"</span>
+    datMetrics.Refresh
+    Console.WriteLine <span class="str">"Heartbeat #"</span> &amp; <span class="fn">CStr</span>(TickCount) &amp; <span class="str">" (rows="</span> &amp; <span class="fn">CStr</span>(datMetrics.Recordset.RecordCount) &amp; <span class="str">")"</span>
+    <span class="kw">If</span> TickCount &gt;= MaxTicks <span class="kw">Then</span> tmrHeartbeat.Enabled = <span class="kw">False</span>
+<span class="kw">End Sub</span></code></pre>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-data" aria-labelledby="tab-ex-data" hidden>
+          <div class="code-card-header">
+            <span><strong>examples/data_binding_demo/frmData.frm</strong> — Two-Way DataSource Binding</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-data">Copy</button>
+          </div>
+<pre id="code-ex-data"><code><span class="kw">Private Sub</span> <span class="fn">Form_Load</span>()
+    datContacts.DatabaseName = <span class="str">":memory:"</span>
+    datContacts.ExecuteSql <span class="str">"CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, active INTEGER)"</span>
+    datContacts.ExecuteSql <span class="str">"INSERT INTO contacts (name, email, active) VALUES ('Alice Wolf', 'alice@example.com', 1)"</span>
+    datContacts.RecordSource = <span class="str">"contacts"</span>
+    datContacts.Refresh
+    lblStatus.Caption = <span class="str">"Loaded "</span> &amp; <span class="fn">CStr</span>(datContacts.Recordset.RecordCount) &amp; <span class="str">" records."</span>
+<span class="kw">End Sub</span>
+
+<span class="kw">Private Sub</span> <span class="fn">cmdAdd_Click</span>()
+    datContacts.Recordset.AddNew
+    txtName.Text = <span class="str">"New Contact"</span>
+    txtEmail.Text = <span class="str">"new@example.com"</span>
+    chkActive.Value = 1
+    datContacts.UpdateRecord
+<span class="kw">End Sub</span></code></pre>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-events" aria-labelledby="tab-ex-events" hidden>
+          <div class="code-card-header">
+            <span><strong>examples/events_demo/frmDemo.frm</strong> — Classes, Custom Events &amp; Validation</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-events">Copy</button>
+          </div>
+<pre id="code-ex-events"><code><span class="kw">Private WithEvents</span> mCounter <span class="kw">As</span> clsCounter
+
+<span class="kw">Private Sub</span> <span class="fn">Form_Load</span>()
+    <span class="kw">Set</span> mCounter = <span class="kw">New</span> clsCounter
+    lblStatus.Caption = modHelpers.FormatCount(mCounter.Value)
+<span class="kw">End Sub</span>
+
+<span class="kw">Private Sub</span> <span class="fn">mCounter_Changed</span>(<span class="kw">ByVal</span> NewValue <span class="kw">As Long</span>, <span class="kw">ByRef</span> Cancel <span class="kw">As Boolean</span>)
+    <span class="kw">If</span> NewValue &gt; 10 <span class="kw">Then</span>
+        Cancel = <span class="kw">True</span>
+    <span class="kw">Else</span>
+        lblStatus.Caption = modHelpers.FormatCount(NewValue)
+    <span class="kw">End If</span>
+<span class="kw">End Sub</span></code></pre>
+        </div>
+
+        <div class="code-card" role="tabpanel" id="panel-ex-log" aria-labelledby="tab-ex-log" hidden>
+          <div class="code-card-header">
+            <span><strong>examples/console_log_analyzer/modMain.bas</strong> — File I/O, stderr &amp; Exit Code</span>
+            <button type="button" class="copy-btn" data-copy-target="code-ex-log">Copy</button>
+          </div>
+<pre id="code-ex-log"><code><span class="kw">If</span> Console.ArgCount &gt;= 1 <span class="kw">Then</span>
+    pathArg = Console.Arg(1)
+    <span class="kw">On Error GoTo</span> OpenFailed
+    f = <span class="fn">FreeFile</span>
+    <span class="kw">Open</span> pathArg <span class="kw">For Input As</span> #f
+    <span class="kw">Do While Not</span> <span class="fn">EOF</span>(f)
+        <span class="kw">Line Input</span> #f, lineText
+        stats.ProcessLine lineText
+    <span class="kw">Loop</span>
+    <span class="kw">Close</span> #f
+    Console.WriteLine stats.SummaryLine()
+<span class="kw">End If</span>
+<span class="kw">Exit Sub</span>
+OpenFailed:
+Console.WriteError <span class="str">"Error opening log file '"</span> &amp; pathArg &amp; <span class="str">"': "</span> &amp; Err.Description
+Console.ExitCode = 1</code></pre>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Example Project</th>
+                <th>Type</th>
+                <th>Demonstrates</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/hello_world/Hello.vbp" target="_blank" rel="noopener noreferrer">Hello World</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Minimal single-form starter application</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/calculator/Calculator.vbp" target="_blank" rel="noopener noreferrer">Calculator</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Control arrays, <code>.bas</code> module helpers, error trapping</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/events_demo/EventsDemo.vbp" target="_blank" rel="noopener noreferrer">Events &amp; WithEvents Demo</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td><code>KeyPreview</code>, <code>Validate</code>, <code>QueryUnload</code>, custom <code>WithEvents</code> classes</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/net_grid_demo/NetGridDemo.vbp" target="_blank" rel="noopener noreferrer">Grids, Views &amp; Network Demo</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td><code>MSFlexGrid</code>, <code>DataGrid</code>, <code>ListView</code>, <code>TreeView</code>, <code>TabStrip</code>, <code>StatusBar</code>, <code>CommonDialog</code></td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/data_binding_demo/DataDemo.vbp" target="_blank" rel="noopener noreferrer">Data Binding Demo</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td><code>VB.Data</code> control with SQLite CRUD and live two-way field binding</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/notepad_editor/WolfPad.vbp" target="_blank" rel="noopener noreferrer">WolfPad Text Editor</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Multi-line <code>TextBox</code>, Open/Save dialogs, Find, word stats, unsaved guard</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/unit_converter/UnitConverter.vbp" target="_blank" rel="noopener noreferrer">Unit Converter</a></td>
+                <td><span class="badge">Windowed</span></td>
+                <td>Category/unit <code>ComboBox</code> selectors, conversion history <code>ListBox</code>, <code>.bas</code> math</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_hello/ConsoleHello.vbp" target="_blank" rel="noopener noreferrer">Console Hello</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td>Windowless greeting reading <code>Console.Arg</code>, <code>ReadLine</code>, <code>Command$</code>, <code>CurDir$</code></td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_log_analyzer/LogAnalyzer.vbp" target="_blank" rel="noopener noreferrer">Console Log Analyzer</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td><code>.cls</code> class + file I/O log parser, <code>stderr</code> &amp; exit codes</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_task_cli/TaskCli.vbp" target="_blank" rel="noopener noreferrer">Console Task Manager</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td>CLI subcommands (<code>add</code>, <code>list</code>, <code>done</code>, <code>clear</code>) + interactive REPL</td>
+              </tr>
+              <tr>
+                <td><a href="https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_timer_service/HeartbeatService.vbp" target="_blank" rel="noopener noreferrer">Console Heartbeat Service</a></td>
+                <td><span class="badge badge-accent">Console</span></td>
+                <td>Hidden <code>frmConsole</code> hosting <code>VB.Timer</code> + <code>VB.Data</code> SQLite headlessly</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads & Quick Launch -->
+    <section class="section section-alt" id="download">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Download <span id="dl-version-pill" class="tabular">v0.4.0</span></div>
+          <h2>Installers &amp; native packages for every desktop.</h2>
+          <p>Install Wolf Basic Studio (<code>wb-ide</code>), the <code>wb</code> CLI compiler, and the <code>wb-stub</code> standalone packager via native Windows/macOS installers, signed Linux package repositories, or portable archives. Verify every binary against <a href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>.</p>
+        </div>
+
+        <div class="card-grid-4">
+          <article class="card" data-platform-card="windows">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>Windows</h3>
+              <span class="badge">x86_64</span>
+            </div>
+            <p>NSIS Setup installer with Start Menu &amp; Desktop shortcuts, <code>.vbp</code> file association, optional <code>PATH</code> setup, and clean uninstaller.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="windows-setup">WolfBasic-0.4.0-windows-x86_64-Setup.exe &bull; 16.7 MB</span>
+              <a class="btn btn-primary" data-asset-role="windows-setup" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-windows-x86_64-Setup.exe" target="_blank" rel="noopener noreferrer">Download Setup.exe</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="windows-zip" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-windows-x86_64.zip" target="_blank" rel="noopener noreferrer">Portable .zip (23.8 MB)</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card" data-platform-card="macos-arm">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>macOS Silicon</h3>
+              <span class="badge">arm64</span>
+            </div>
+            <p>Drag-and-drop <code>Wolf Basic Studio.app</code> disk image with bundled <code>wb</code> CLI, <code>wb-stub</code>, and examples.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="macos-arm-dmg">WolfBasic-0.4.0-macos-aarch64.dmg &bull; 26.9 MB</span>
+              <a class="btn btn-primary" data-asset-role="macos-arm-dmg" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-aarch64.dmg" target="_blank" rel="noopener noreferrer">Download .dmg</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="macos-arm-tgz" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-aarch64.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz (24.1 MB)</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card" data-platform-card="macos-intel">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>macOS Intel</h3>
+              <span class="badge">x86_64</span>
+            </div>
+            <p>Intel Mac disk image containing <code>Wolf Basic Studio.app</code>, CLI tools, and zero external dependencies.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="macos-x64-dmg">WolfBasic-0.4.0-macos-x86_64.dmg &bull; 30.0 MB</span>
+              <a class="btn btn-primary" data-asset-role="macos-x64-dmg" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-x86_64.dmg" target="_blank" rel="noopener noreferrer">Download .dmg</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="macos-x64-tgz" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-x86_64.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz (25.9 MB)</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card" data-platform-card="linux">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>Linux</h3>
+              <span class="badge">x86_64</span>
+            </div>
+            <p>Signed APT, DNF/Zypper, and Pacman repositories plus native <code>.deb</code>, <code>.rpm</code>, Arch, and portable packages.</p>
+            <div class="dl-card-foot">
+              <span class="dl-meta tabular" data-size-role="linux-deb">Signed repo + .deb / .rpm / Arch</span>
+              <a class="btn btn-primary" href="#linux-repos">Linux Package Repo</a>
+              <div class="dl-alt-links">
+                <a data-asset-role="linux-deb" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.4.0_amd64.deb" target="_blank" rel="noopener noreferrer">.deb (24.4 MB)</a>
+                <a data-asset-role="linux-rpm" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1.x86_64.rpm" target="_blank" rel="noopener noreferrer">.rpm (26.3 MB)</a>
+                <a data-asset-role="linux-arch" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1-x86_64.pkg.tar.zst" target="_blank" rel="noopener noreferrer">Arch (32.7 MB)</a>
+                <a data-asset-role="linux-tgz" href="https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-linux-x86_64.tar.gz" target="_blank" rel="noopener noreferrer">.tar.gz (35.1 MB)</a>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="repo-panel" id="linux-repos">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h3 style="margin:0;">Signed Linux Package Repositories</h3>
+            <span class="badge badge-success">APT &middot; DNF &middot; Zypper &middot; Pacman</span>
+          </div>
+          <p style="margin-bottom:16px;">Add the GPG-signed IntelligentWolf package repository once so your system updater keeps Wolf Basic Studio and <code>wb</code> up to date automatically on Debian, Ubuntu, Mint, Fedora, RHEL, openSUSE, Arch, and Manjaro.</p>
+
+          <div class="tablist" role="tablist" aria-label="Linux repository setup by distribution" data-tablist="linux-repo-tabs">
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-auto" aria-selected="true" aria-controls="panel-repo-auto">One-Line Setup (Recommended)</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-apt" aria-selected="false" aria-controls="panel-repo-apt" tabindex="-1">Debian / Ubuntu (APT)</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-rpm" aria-selected="false" aria-controls="panel-repo-rpm" tabindex="-1">Fedora / RHEL / openSUSE</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-repo-arch" aria-selected="false" aria-controls="panel-repo-arch" tabindex="-1">Arch / Manjaro</button>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-auto" aria-labelledby="tab-repo-auto">
+            <div class="code-card-header">
+              <span>Auto-detect distro, verify GPG key fingerprint, configure repo &amp; install</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-auto">Copy</button>
+            </div>
+<pre id="code-repo-auto"><code>sudo bash -c "$(curl -fsSL https://wolfbasic.com/linux/setup.sh)"
+wolfbasic</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-apt" aria-labelledby="tab-repo-apt" hidden>
+            <div class="code-card-header">
+              <span>Manual APT setup (Ubuntu 22.04+ / Debian 12+ / Mint)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-apt">Copy</button>
+            </div>
+<pre id="code-repo-apt"><code>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc | sudo gpg --dearmor -o /etc/apt/keyrings/wolfbasic.gpg
+cat &lt;&lt;'EOF' | sudo tee /etc/apt/sources.list.d/wolfbasic.sources
+Types: deb
+URIs: https://wolfbasic.com/linux/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/wolfbasic.gpg
+EOF
+sudo apt-get update &amp;&amp; sudo apt-get install -y wolfbasic</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-rpm" aria-labelledby="tab-repo-rpm" hidden>
+            <div class="code-card-header">
+              <span>Manual DNF (Fedora/RHEL) or Zypper (openSUSE) setup</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-rpm">Copy</button>
+            </div>
+<pre id="code-repo-rpm"><code><span class="cmt"># Fedora / RHEL / Rocky / Alma:</span>
+sudo curl -fsSL https://wolfbasic.com/linux/wolfbasic.repo -o /etc/yum.repos.d/wolfbasic.repo
+sudo dnf install -y wolfbasic
+
+<span class="cmt"># openSUSE:</span>
+sudo zypper addrepo --refresh --check https://wolfbasic.com/linux/rpm wolfbasic
+sudo zypper install wolfbasic</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-repo-arch" aria-labelledby="tab-repo-arch" hidden>
+            <div class="code-card-header">
+              <span>Manual Pacman repository (or download the AUR PKGBUILD)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-repo-arch">Copy</button>
+            </div>
+<pre id="code-repo-arch"><code>curl -fsSL https://wolfbasic.com/linux/wolfbasic-archive-key.asc -o /tmp/wb-key.asc
+sudo pacman-key --add /tmp/wb-key.asc
+sudo pacman-key --lsign-key D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4
+printf '\n[wolfbasic]\nSigLevel = Required DatabaseRequired\nServer = https://wolfbasic.com/linux/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu --needed wolfbasic</code></pre>
+          </div>
+
+          <div class="repo-meta-row">
+            <span>Signing Key Fingerprint: <code class="tabular">D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4</code></span>
+            <div class="dl-alt-links">
+              <a href="https://wolfbasic.com/linux/wolfbasic-archive-key.asc" target="_blank" rel="noopener noreferrer">Public Key (.asc)</a>
+              <a href="https://wolfbasic.com/linux/setup.sh" target="_blank" rel="noopener noreferrer">Inspect setup.sh</a>
+              <a href="https://wolfbasic.com/linux/aur/PKGBUILD" target="_blank" rel="noopener noreferrer">Arch PKGBUILD</a>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:32px;">
+          <h3>Quick Start Commands</h3>
+          <div class="tablist" role="tablist" aria-label="Quick start commands by platform" data-tablist="quickstart-tabs">
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-linux" aria-selected="true" aria-controls="panel-qs-linux">Linux</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-macos" aria-selected="false" aria-controls="panel-qs-macos" tabindex="-1">macOS</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-windows" aria-selected="false" aria-controls="panel-qs-windows" tabindex="-1">Windows</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-qs-source" aria-selected="false" aria-controls="panel-qs-source" tabindex="-1">Build from Source (Rust 1.95+)</button>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-linux" aria-labelledby="tab-qs-linux">
+            <div class="code-card-header">
+              <span>Install from the signed Linux repo and build a project</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-linux">Copy</button>
+            </div>
+<pre id="code-qs-linux"><code>sudo bash -c "$(curl -fsSL https://wolfbasic.com/linux/setup.sh)"
+wolfbasic
+wb new MyService --console
+wb build /opt/wolfbasic/examples/console_hello/ConsoleHello.vbp -o ./ConsoleHello
+./ConsoleHello World</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-macos" aria-labelledby="tab-qs-macos" hidden>
+            <div class="code-card-header">
+              <span>Install Wolf Basic Studio.app from the .dmg disk image</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-macos">Copy</button>
+            </div>
+<pre id="code-qs-macos"><code><span class="cmt"># 1. Open WolfBasic-0.4.0-macos-aarch64.dmg (or x86_64) and drag Wolf Basic Studio.app to Applications</span>
+<span class="cmt"># 2. Clear quarantine flag on first launch (ad-hoc signed):</span>
+xattr -dr com.apple.quarantine "/Applications/Wolf Basic Studio.app"
+open "/Applications/Wolf Basic Studio.app"</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-windows" aria-labelledby="tab-qs-windows" hidden>
+            <div class="code-card-header">
+              <span>Run WolfBasic-0.4.0-windows-x86_64-Setup.exe (adds wb to PATH)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-windows">Copy</button>
+            </div>
+<pre id="code-qs-windows"><code>wolfbasic
+wb new MyService --console
+wb check examples\data_binding_demo\DataDemo.vbp
+wb build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe</code></pre>
+          </div>
+
+          <div class="code-card" role="tabpanel" id="panel-qs-source" aria-labelledby="tab-qs-source" hidden>
+            <div class="code-card-header">
+              <span>Clone and build from source with Cargo (edition 2024)</span>
+              <button type="button" class="copy-btn" data-copy-target="code-qs-source">Copy</button>
+            </div>
+<pre id="code-qs-source"><code>git clone https://github.com/intelligentwolf/wolfbasic.git
+cd wolfbasic
+cargo test --workspace
+./wolfbasic</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- License & Workspace Architecture -->
+    <section class="section" id="license">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Commercial-Friendly Split License</div>
+          <h2>Build and ship proprietary apps with zero GPL obligations.</h2>
+          <p>Wolf Basic separates the Studio IDE &amp; CLI license from the runtime libraries and standalone binary stub embedded into your compiled applications.</p>
+        </div>
+
+        <div class="card-grid-2">
+          <article class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>Wolf Basic Studio IDE &amp; CLI</h3>
+              <span class="badge">GPL-3.0-or-later</span>
+            </div>
+            <p>Covers the visual IDE (<code>wb-ide</code>) and developer CLI (<code>wb-cli</code>). Improvements made directly to the IDE or CLI tools are shared back under GPLv3+.</p>
+          </article>
+
+          <article class="card highlight">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>Runtime, UI, Stub &amp; Core Libraries</h3>
+              <span class="badge badge-success">MIT OR Apache-2.0</span>
+            </div>
+            <p>Covers <code>wb-runtime</code>, <code>wb-ui</code>, <code>wb-stub</code>, <code>wb-compiler</code>, and <code>wb-syntax</code>. Standalone executables created via <code>wb build</code> or <strong>Make Executable</strong> carry <strong>no GPL obligations</strong> and may be shipped as commercial closed-source software.</p>
+          </article>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Workspace Crate</th>
+                <th>Role</th>
+                <th>License</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>wb-syntax</code></td>
+                <td>Lexer, recursive-descent VB6 parser, AST, CP1252/UTF-8 decoder, <code>.vbp</code> / <code>.frm</code> serializers</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-compiler</code></td>
+                <td>Bytecode compiler, VB6 constants, and compile-time diagnostics</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-runtime</code></td>
+                <td>Bytecode VM, lifecycle, events/<code>WithEvents</code>, stdlib, <code>Inet</code>/<code>Winsock</code>, SQLite/MariaDB/REST/JSON/CSV data backends, headless console loop</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-ui</code></td>
+                <td>Shared <code>egui</code> control renderers, vector icons, Forge Light/Dark themes, standalone native window runner</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-stub</code></td>
+                <td>Self-contained executable runtime stub appended with compiled bytecode bundles</td>
+                <td><span class="badge badge-success">MIT OR Apache-2.0</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-cli</code></td>
+                <td><code>wb</code> command-line tool (<code>new</code>, <code>check</code>, <code>run</code>, <code>build</code>)</td>
+                <td><span class="badge">GPL-3.0-or-later</span></td>
+              </tr>
+              <tr>
+                <td><code>wb-ide</code></td>
+                <td>Wolf Basic Studio desktop IDE (Form Designer, Toolbox, Inspector, Code Editor, Immediate &amp; Console docks)</td>
+                <td><span class="badge">GPL-3.0-or-later</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Frequently Asked Questions (SEO & GEO) -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Questions &amp; Answers</div>
+          <h2>Frequently Asked Questions</h2>
+          <p>Quick answers about VB6 compatibility, commercial licensing, console services, databases, and single-binary deployment.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>What is Wolf Basic and what VB6 files does it support?</summary>
+            <p>Wolf Basic is an independent IDE, compiler, and pure-Rust runtime by IntelligentWolf Ltd that parses and compiles classic VB6-compatible <code>.vbp</code> projects, <code>.frm</code> forms, <code>.bas</code> modules, and <code>.cls</code> classes (UTF-8 &amp; CP1252) into native applications for Windows, macOS, and Linux.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can applications compiled with Wolf Basic be sold commercially?</summary>
+            <p>Yes. Wolf Basic uses a split license: the Wolf Basic Studio IDE and CLI (<code>wb-ide</code> and <code>wb-cli</code>) are licensed under <code>GPL-3.0-or-later</code>, while the runtime, UI, stub, compiler, and syntax crates are dual-licensed under <code>MIT OR Apache-2.0</code>. Standalone executables created via <code>wb build</code> or <strong>Make Executable</strong> carry zero GPL obligations.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can Wolf Basic build windowless console apps and background services?</summary>
+            <p>Yes. <code>Type=Console</code> projects start in <code>Sub Main()</code> without opening any window, support <code>Console.WriteLine</code>, <code>ReadLine</code>, <code>WriteError</code>, <code>Arg</code>, <code>Env</code>, and <code>Command$</code>, and can include a hidden <code>frmConsole</code> form (<code>Visible = False</code>) to run <code>VB.Timer</code>, <code>VB.Data</code>, <code>Inet</code>, and <code>Winsock</code> controls headlessly.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Which databases and APIs does Wolf Basic data binding support?</summary>
+            <p>Wolf Basic includes bundled SQLite, MariaDB/MySQL via pure-Rust TLS, HTTP/JSON REST APIs, and local JSON and CSV files, supporting two-way control binding through <code>VB.Data</code> / <code>Adodc</code> and a VB6-compatible <code>Recordset</code> API.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Do standalone executables require installing Rust or external runtimes?</summary>
+            <p>No. Running <code>wb build</code> or <strong>Make Executable</strong> packs your compiled bytecode bundle directly onto the native <code>wb-stub</code> binary. SQLite is statically bundled and TLS uses pure-Rust <code>rustls</code>, so end users only need the single compiled executable.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- About IntelligentWolf Ltd & Sponsors -->
+    <section class="section section-alt" id="about">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">IntelligentWolf Ltd</div>
+          <h2>Engineered in Watford, United Kingdom.</h2>
+          <p><strong>IntelligentWolf Ltd</strong> builds native Rust infrastructure, developer tools, and connected 3D online worlds from Oak House, Reeds Crescent, Watford WD24 4QP.</p>
+        </div>
+
+        <div class="card-grid-3">
+          <article class="card">
+            <h3>IntelligentWolf.com</h3>
+            <p>IntelligentWolf Ltd's main company hub for software engineering, AI, infrastructure, and commercial solutions.</p>
+            <div class="dl-card-foot">
+              <a href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">intelligentwolf.com</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>wolf.uk.com <span class="badge">Development Site</span></h3>
+            <p>Our engineering &amp; development portal for open-source projects, builds, documentation, and tools.</p>
+            <div class="dl-card-foot">
+              <a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>WolfStack</h3>
+            <p>IntelligentWolf's flagship server management platform and infrastructure control plane.</p>
+            <div class="dl-card-foot">
+              <a href="https://wolfstack.org" target="_blank" rel="noopener noreferrer">wolfstack.org</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>WolfProxy</h3>
+            <p>High-performance reverse proxy and traffic gateway built by the IntelligentWolf team.</p>
+            <div class="dl-card-foot">
+              <a href="https://github.com/intelligentwolf/wolfproxy" target="_blank" rel="noopener noreferrer">github.com/intelligentwolf/wolfproxy</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>Wolf Territories Grid &amp; WolfViewer</h3>
+            <p>A free 3D &amp; VR online virtual world powered by our desktop engine, featuring 12 playable 3D arcade games, live Earth weather, ocean encounters, railways, ships, space, and Wolf Coins.</p>
+            <div class="dl-card-foot">
+              <a href="https://wolf-grid.com" target="_blank" rel="noopener noreferrer">wolf-grid.com</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="card" style="margin-top:24px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
+          <div>
+            <h3>Support IntelligentWolf Open Source</h3>
+            <p>If Wolf Basic saves you time maintaining legacy VB6 code or building new Rust desktop &amp; CLI tools, consider sponsoring ongoing development.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <a class="btn btn-primary" href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">Sponsor on GitHub</a>
+            <a class="btn btn-secondary" href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">IntelligentWolf.com</a>
+            <a class="btn btn-secondary" href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com (Dev)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <img src="assets/wolfbasic.png" alt="" width="28" height="28" style="border-radius:6px;">
+          <strong>Wolf Basic</strong>
+        </div>
+        <p style="font-size:0.9rem;margin-bottom:8px;">
+          Copyright &copy; 2026 IntelligentWolf Ltd<br>
+          Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
+        </p>
+        <p style="font-size:0.85rem;margin-bottom:8px;">
+          IDE &amp; CLI: GPL-3.0-or-later &middot; Runtime, UI, Stub &amp; Core: MIT OR Apache-2.0
+        </p>
+        <p style="font-size:0.8rem;margin-bottom:0;">
+          Wolf Basic is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. All third-party product names referenced for compatibility remain the property of their respective owners.
+        </p>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">Project</h3>
+        <ul class="footer-links">
+          <li><a href="https://github.com/intelligentwolf/wolfbasic" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+          <li><a href="https://github.com/intelligentwolf/wolfbasic/releases" target="_blank" rel="noopener noreferrer">All Releases</a></li>
+          <li><a href="https://github.com/intelligentwolf/wolfbasic/issues" target="_blank" rel="noopener noreferrer">Issue Tracker</a></li>
+          <li><a href="https://github.com/sponsors/intelligentwolf" target="_blank" rel="noopener noreferrer">GitHub Sponsors</a></li>
+          <li><a href="llms.txt">AI Index (llms.txt)</a></li>
+          <li><a href="sitemap.xml">XML Sitemap</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 style="font-size:1rem;">IntelligentWolf</h3>
+        <ul class="footer-links">
+          <li><a href="https://intelligentwolf.com" target="_blank" rel="noopener noreferrer">IntelligentWolf.com</a></li>
+          <li><a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com (Dev Site)</a></li>
+          <li><a href="https://wolfstack.org" target="_blank" rel="noopener noreferrer">WolfStack</a></li>
+          <li><a href="https://wolf-grid.com" target="_blank" rel="noopener noreferrer">Wolf Territories Grid</a></li>
+          <li><a href="https://github.com/intelligentwolf" target="_blank" rel="noopener noreferrer">@intelligentwolf</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <div class="status-toast" id="status-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

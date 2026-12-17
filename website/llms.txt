@@ -1,0 +1,64 @@
+# Wolf Basic
+
+> Wolf Basic is a VB6-compatible visual IDE (Wolf Basic Studio), compiler, pure-Rust bytecode VM, two-way data binding runtime, and windowless console application builder developed by IntelligentWolf Ltd in Watford, United Kingdom.
+
+- Official Website: https://wolfbasic.com/
+- Source Repository: https://github.com/intelligentwolf/wolfbasic
+- Latest Release: https://github.com/intelligentwolf/wolfbasic/releases/latest (v0.4.0)
+- Company Hub: https://intelligentwolf.com
+- Development Portal: https://wolf.uk.com
+- Address: IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
+
+## Key Capabilities
+
+- **Visual IDE & Form Designer (`wb-ide`)**: Drag-and-drop Form Designer, Toolbox, categorized & A-Z Properties/Events Inspector, context-aware Code Editor autocomplete (`Ctrl+Space`), Live Immediate Window, Forge Dark & Light themes, Recent Projects, and integrated F5 runtime.
+- **VB6-Compatible Language & OOP**: Parses UTF-8 and CP1252 `.vbp`, `.frm`, `.bas`, and `.cls` files; supports standard modules, classes with `Property Get/Let/Set`, `Class_Initialize`/`Class_Terminate`, `Event`/`RaiseEvent`, multicast `WithEvents`, control arrays, error handling (`On Error`), and classic file I/O.
+- **Windowless Console Applications (`Type=Console`)**: Start cleanly in `Sub Main()` without opening any window; use `Console.WriteLine`, `Console.Write`, `Console.WriteError`, `Console.ReadLine`, `Console.ArgCount`, `Console.Arg(i)`, `Console.Env(name)`, `Environ$`, `Command$`, `Console.ExitCode`, and `Console.Quit`. Includes an optional hidden `frmConsole` form (`Visible = False`) for `VB.Timer`, `VB.Data`, `Inet`, and `Winsock` background loops.
+- **Two-Way Data Binding**: `VB.Data` / `Adodc` control and `Recordset` API supporting bundled SQLite, MariaDB/MySQL (pure-Rust `rustls`), HTTP/JSON REST APIs, and local JSON / CSV files.
+- **Standalone Native Executables**: `wb build` and **File -> Make Executable** append compiled bytecode bundles onto `wb-stub` for zero-dependency single-binary distribution on Windows, macOS, and Linux.
+
+## Split License (Commercial-Friendly Output)
+
+- **Wolf Basic Studio IDE & CLI (`wb-ide`, `wb-cli`)**: GPL-3.0-or-later (`LICENSE`).
+- **Runtime, UI, Stub, Compiler & Syntax (`wb-runtime`, `wb-ui`, `wb-stub`, `wb-compiler`, `wb-syntax`)**: Dual-licensed `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
+- Standalone binaries built with Wolf Basic carry **no GPL obligations** and can be distributed commercially as closed-source software.
+
+## Prebuilt Downloads & Package Repositories (v0.4.0)
+
+- Windows Setup Installer (`x86_64`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-windows-x86_64-Setup.exe
+- Windows Portable (`x86_64`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-windows-x86_64.zip
+- macOS Apple Silicon (`arm64` .dmg): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-aarch64.dmg
+- macOS Apple Silicon (`arm64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-aarch64.tar.gz
+- macOS Intel (`x86_64` .dmg): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-x86_64.dmg
+- macOS Intel (`x86_64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-x86_64.tar.gz
+- Linux Signed Package Repositories (APT, DNF, Zypper, Pacman): https://wolfbasic.com/linux/setup.sh (GPG fingerprint `D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4`)
+- Debian / Ubuntu (`amd64` .deb): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.4.0_amd64.deb
+- Fedora / RHEL (`x86_64` .rpm): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1.x86_64.rpm
+- Arch Linux (`x86_64` .pkg.tar.zst): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1-x86_64.pkg.tar.zst
+- Linux Portable (`x86_64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-linux-x86_64.tar.gz
+- SHA-256 Checksums: https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt
+
+## Example Projects in Repository
+
+- [Hello World](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/hello_world/Hello.vbp): Minimal single-form app
+- [Calculator](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/calculator/Calculator.vbp): Control arrays & `.bas` helpers
+- [Events & WithEvents Demo](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/events_demo/EventsDemo.vbp): Form lifecycle & class events
+- [Grids, Views & Network Demo](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/net_grid_demo/NetGridDemo.vbp): MSFlexGrid, DataGrid, ListView, TreeView, Inet, Winsock, CommonDialog
+- [Data Binding Demo](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/data_binding_demo/DataDemo.vbp): SQLite CRUD & bound controls
+- [WolfPad Text Editor](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/notepad_editor/WolfPad.vbp): Multi-line editor & file I/O
+- [Unit Converter](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/unit_converter/UnitConverter.vbp): Multi-category converter
+- [Console Hello](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_hello/ConsoleHello.vbp): Windowless greeting CLI
+- [Console Log Analyzer](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_log_analyzer/LogAnalyzer.vbp): File parser with stderr & exit codes
+- [Console Task Manager](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_task_cli/TaskCli.vbp): CLI subcommands & interactive REPL
+- [Console Heartbeat Service](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_timer_service/HeartbeatService.vbp): Hidden `frmConsole` running `VB.Timer` + SQLite
+
+## Other Products by IntelligentWolf Ltd
+
+- WolfStack: https://wolfstack.org
+- WolfProxy: https://github.com/intelligentwolf/wolfproxy
+- Wolf Territories Grid & WolfViewer: https://wolf-grid.com
+- GitHub Sponsors: https://github.com/sponsors/intelligentwolf
+
+## Trademark Notice
+
+Wolf Basic is an independent open-source project by IntelligentWolf Ltd and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. All third-party product names and trademarks referenced solely for compatibility belong to their respective owners.
