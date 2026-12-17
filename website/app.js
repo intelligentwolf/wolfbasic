@@ -1,7 +1,6 @@
 (function () {
   "use strict";
 
-  const RELEASE_BASE = "https://github.com/intelligentwolf/wolfbasic/releases/latest/download";
   const DEFAULT_VERSION = "v0.4.0";
 
   // 1. Theme Toggle (Forge Dark / Forge Light)
@@ -116,53 +115,36 @@
     });
   });
 
-  // 5. OS Auto-Detection for Primary Download & Quick Start Tab
+  // 5. OS Auto-Detection for Download Card Highlight & Quick Start Tab
   function detectPlatform() {
     const ua = (navigator.userAgent || "").toLowerCase();
     const plat = (navigator.platform || "").toLowerCase();
     if (ua.includes("windows") || plat.includes("win")) {
       return {
         key: "windows",
-        label: "Download for Windows",
-        href: RELEASE_BASE + "/WolfBasic-0.4.0-windows-x86_64-Setup.exe",
-        role: "windows-setup",
-        external: true,
         qsTabId: "tab-qs-windows"
       };
     }
     if (ua.includes("mac os") || plat.includes("mac")) {
       return {
         key: "macos-arm",
-        label: "Download for macOS",
-        href: RELEASE_BASE + "/WolfBasic-0.4.0-macos-aarch64.dmg",
-        role: "macos-arm-dmg",
-        external: true,
         qsTabId: "tab-qs-macos"
       };
     }
     return {
       key: "linux",
-      label: "Install on Linux",
-      href: "#linux-repos",
-      role: null,
-      external: false,
       qsTabId: "tab-qs-linux"
     };
   }
 
   const detected = detectPlatform();
-  const heroDlBtn = document.getElementById("hero-download-btn");
+  const heroVersionText = document.getElementById("hero-version-text");
   let currentVersion = DEFAULT_VERSION;
 
-  function updateHeroDownload(ver, overrideHref) {
-    if (!heroDlBtn) return;
-    heroDlBtn.href = overrideHref || detected.href;
-    if (!detected.external) {
-      heroDlBtn.removeAttribute("target");
-      heroDlBtn.removeAttribute("rel");
+  function updateHeroDownload(ver) {
+    if (heroVersionText) {
+      heroVersionText.textContent = ver;
     }
-    heroDlBtn.innerHTML =
-      detected.label + ' <span id="hero-version-text" class="tabular">' + ver + "</span>";
   }
   updateHeroDownload(currentVersion);
 
@@ -352,7 +334,6 @@
         if (hBadge) hBadge.textContent = currentVersion;
         if (dlPill) dlPill.textContent = currentVersion;
 
-        let heroHref = null;
         if (Array.isArray(data.assets)) {
           data.assets.forEach(function (asset) {
             if (!asset || !asset.name || !asset.browser_download_url) return;
@@ -370,12 +351,9 @@
             if (sizeEl && mb) {
               sizeEl.innerHTML = asset.name + " &bull; " + mb;
             }
-            if (detected.role && info.role === detected.role) {
-              heroHref = asset.browser_download_url;
-            }
           });
         }
-        updateHeroDownload(currentVersion, heroHref);
+        updateHeroDownload(currentVersion);
       })
       .catch(function () {});
   }
