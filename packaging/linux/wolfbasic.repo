@@ -1,0 +1,7 @@
+[wolfbasic]
+name=Wolf Basic (IntelligentWolf Ltd)
+baseurl=https://wolfbasic.com/linux/rpm
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://wolfbasic.com/linux/wolfbasic-archive-key.asc

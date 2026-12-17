@@ -1,0 +1,8 @@
+Options -Indexes
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  <FilesMatch "^(InRelease|Release|Release\.gpg|Packages(\.gz)?|repomd\.xml(\.asc)?|wolfbasic\.(db|files)(\.sig)?(\.tar\.gz)?|setup\.sh|wolfbasic\.repo)$">
+    Header set Cache-Control "no-cache, must-revalidate, max-age=60"
+  </FilesMatch>
+</IfModule>

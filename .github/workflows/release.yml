@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - platform: linux-x86_64
-            os: ubuntu-latest
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             ext: ""
             run_smoke: true
@@ -45,6 +45,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Determine release version (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          fi
+          echo "VERSION=$VER" >> "$GITHUB_ENV"
+          echo "Release version: $VER"
+
+      - name: Determine release version (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $ver = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          }
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Release version: $ver"
+
       - name: Install Linux system libraries
         if: runner.os == 'Linux'
         run: |
@@ -62,7 +86,7 @@ jobs:
       - name: Build release binaries
         run: cargo build --release --target ${{ matrix.target }} -p wb-ide -p wb-cli -p wb-stub
 
-      - name: Smoke test CLI & standalone executable (Unix)
+      - name: Smoke test CLI & standalone executables (Unix)
         if: runner.os != 'Windows' && matrix.run_smoke
         shell: bash
         run: |
@@ -74,8 +98,12 @@ jobs:
           "./target/${{ matrix.target }}/release/wb" build examples/console_hello/ConsoleHello.vbp -o /tmp/wb_console_bin
           /tmp/wb_console_bin CI
           rm -f /tmp/wb_console_bin
+          "./target/${{ matrix.target }}/release/wb" check examples/console_timer_service/HeartbeatService.vbp
+          "./target/${{ matrix.target }}/release/wb" build examples/console_timer_service/HeartbeatService.vbp -o /tmp/wb_heartbeat_bin
+          (cd /tmp && ./wb_heartbeat_bin --service=CI --interval=10 --ticks=2)
+          rm -f /tmp/wb_heartbeat_bin /tmp/heartbeat.db
 
-      - name: Smoke test CLI & standalone executable (Windows)
+      - name: Smoke test CLI & standalone executables (Windows)
         if: runner.os == 'Windows' && matrix.run_smoke
         shell: pwsh
         run: |
@@ -83,49 +111,256 @@ jobs:
           $smokeOut = Join-Path $env:RUNNER_TEMP "wb_smoke_bin.exe"
           & ".\target\${{ matrix.target }}\release\wb.exe" build examples\data_binding_demo\DataDemo.vbp -o $smokeOut
           & $smokeOut --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "DataDemo smoke failed" }
           Remove-Item -Force $smokeOut
           & ".\target\${{ matrix.target }}\release\wb.exe" check examples\console_hello\ConsoleHello.vbp
           $consoleOut = Join-Path $env:RUNNER_TEMP "wb_console_bin.exe"
           & ".\target\${{ matrix.target }}\release\wb.exe" build examples\console_hello\ConsoleHello.vbp -o $consoleOut
           & $consoleOut CI
+          if ($LASTEXITCODE -ne 0) { throw "ConsoleHello smoke failed" }
           Remove-Item -Force $consoleOut
+          & ".\target\${{ matrix.target }}\release\wb.exe" check examples\console_timer_service\HeartbeatService.vbp
+          $hbOut = Join-Path $env:RUNNER_TEMP "wb_heartbeat_bin.exe"
+          & ".\target\${{ matrix.target }}\release\wb.exe" build examples\console_timer_service\HeartbeatService.vbp -o $hbOut
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & $hbOut --service=CI --interval=10 --ticks=2
+            if ($LASTEXITCODE -ne 0) { throw "HeartbeatService smoke failed" }
+          } finally {
+            Pop-Location
+            Remove-Item -Force -ErrorAction SilentlyContinue $hbOut, (Join-Path $env:RUNNER_TEMP "heartbeat.db")
+          }
 
-      - name: Package archive (Unix)
-        if: runner.os != 'Windows'
+      - name: Package Linux tarball
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          stage="dist/wolfbasic-${{ matrix.platform }}"
-          mkdir -p "$stage"
+          stage="dist/wolfbasic-${{ env.VERSION }}-${{ matrix.platform }}"
+          mkdir -p "$stage/assets"
           cp "target/${{ matrix.target }}/release/wb-ide" "$stage/"
           cp "target/${{ matrix.target }}/release/wb" "$stage/"
           cp "target/${{ matrix.target }}/release/wb-stub" "$stage/"
           cp wolfbasic README.md COPYRIGHT LICENSE LICENSE-MIT LICENSE-APACHE "$stage/"
+          cp assets/wolfbasic.png "$stage/assets/"
           cp -r examples "$stage/"
-          tar -C dist -czf "dist/wolfbasic-${{ matrix.platform }}.tar.gz" "wolfbasic-${{ matrix.platform }}"
+          tar -C dist -czf "dist/wolfbasic-${{ env.VERSION }}-${{ matrix.platform }}.tar.gz" "wolfbasic-${{ env.VERSION }}-${{ matrix.platform }}"
 
-      - name: Package archive (Windows)
+      - name: Package macOS tarball & .dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          stage="dist/wolfbasic-${{ env.VERSION }}-${{ matrix.platform }}"
+          mkdir -p "$stage/assets"
+          cp "target/${{ matrix.target }}/release/wb-ide" "$stage/"
+          cp "target/${{ matrix.target }}/release/wb" "$stage/"
+          cp "target/${{ matrix.target }}/release/wb-stub" "$stage/"
+          cp wolfbasic README.md COPYRIGHT LICENSE LICENSE-MIT LICENSE-APACHE "$stage/"
+          cp assets/wolfbasic.png "$stage/assets/"
+          cp -r examples "$stage/"
+          tar -C dist -czf "dist/wolfbasic-${{ env.VERSION }}-${{ matrix.platform }}.tar.gz" "wolfbasic-${{ env.VERSION }}-${{ matrix.platform }}"
+          ./packaging/macos/build-dmg.sh "${{ matrix.target }}" "${{ matrix.platform }}" "${{ env.VERSION }}" dist
+
+          mnt="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "dist/WolfBasic-${{ env.VERSION }}-${{ matrix.platform }}.dmg"
+          trap 'hdiutil detach "$mnt" -force >/dev/null 2>&1 || true; rm -rf "$mnt"' EXIT
+          app="$mnt/Wolf Basic Studio.app"
+          test -x "$app/Contents/MacOS/wb-ide"
+          test -x "$app/Contents/MacOS/wb"
+          test -x "$app/Contents/MacOS/wb-stub"
+          test -x "$app/Contents/MacOS/wolfbasic"
+          test -f "$app/Contents/Resources/wolfbasic.icns"
+          test -L "$mnt/Applications"
+          if [[ "${{ matrix.run_smoke }}" == "true" ]]; then
+            "$app/Contents/MacOS/wb" check "$app/Contents/Resources/examples/console_hello/ConsoleHello.vbp"
+          fi
+
+      - name: Package Windows portable .zip & NSIS Setup installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $stage = "dist/wolfbasic-${{ matrix.platform }}"
+          $ver = $env:VERSION
+          $plat = "${{ matrix.platform }}"
+          $stage = "dist/wolfbasic-$ver-$plat"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/wb-ide.exe" "$stage/"
           Copy-Item "target/${{ matrix.target }}/release/wb.exe" "$stage/"
           Copy-Item "target/${{ matrix.target }}/release/wb-stub.exe" "$stage/"
           Copy-Item "wolfbasic.cmd", "README.md", "COPYRIGHT", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE" "$stage/"
           Copy-Item -Recurse "examples" "$stage/examples"
-          Compress-Archive -Path $stage -DestinationPath "dist/wolfbasic-${{ matrix.platform }}.zip" -Force
+
+          try { python -m pip install --quiet pillow } catch {}
+          $global:LASTEXITCODE = 0
+          python packaging/windows/make-ico.py assets/wolfbasic.png "$stage/wolfbasic.ico"
+          if ($LASTEXITCODE -ne 0) { throw "make-ico.py failed with $LASTEXITCODE" }
+
+          Compress-Archive -Path $stage -DestinationPath "dist/wolfbasic-$ver-$plat.zip" -Force
+
+          $makensis = $null
+          foreach ($pf in ${env:ProgramFiles(x86)}, $env:ProgramFiles) {
+            if ($pf) {
+              $cand = Join-Path $pf "NSIS\makensis.exe"
+              if (-not $makensis -and (Test-Path -LiteralPath $cand)) { $makensis = $cand }
+            }
+          }
+          if (-not $makensis) {
+            choco install nsis -y
+            foreach ($pf in ${env:ProgramFiles(x86)}, $env:ProgramFiles) {
+              if ($pf) {
+                $cand = Join-Path $pf "NSIS\makensis.exe"
+                if (-not $makensis -and (Test-Path -LiteralPath $cand)) { $makensis = $cand }
+              }
+            }
+          }
+          if (-not $makensis) { throw "makensis.exe not found" }
+
+          $stageAbs = (Resolve-Path $stage).Path
+          $icoAbs = (Resolve-Path "$stage/wolfbasic.ico").Path
+          $licAbs = (Resolve-Path "COPYRIGHT").Path
+          $distAbs = (Resolve-Path "dist").Path
+          $outExe = Join-Path $distAbs "WolfBasic-$ver-$plat-Setup.exe"
+
+          & $makensis "/DVERSION=$ver" "/DSTAGE_DIR=$stageAbs" "/DICON_PATH=$icoAbs" "/DOUT_FILE=$outExe" "/DLICENSE_PATH=$licAbs" "packaging/windows/wolfbasic.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis exited with $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath $outExe)) { throw "Installer not created: $outExe" }
+
+          # Smoke test silent install + installed CLI + silent uninstall
+          $testDir = Join-Path $env:RUNNER_TEMP "wb-install-test"
+          if (Test-Path $testDir) { Remove-Item -Recurse -Force $testDir }
+          $iproc = Start-Process -FilePath $outExe -ArgumentList "/S", "/D=$testDir" -Wait -PassThru
+          if ($iproc.ExitCode -ne 0) { throw "Silent install failed with $($iproc.ExitCode)" }
+          foreach ($f in @("wb-ide.exe", "wb.exe", "wb-stub.exe", "wolfbasic.cmd", "wolfbasic.ico", "Uninstall.exe")) {
+            if (-not (Test-Path (Join-Path $testDir $f))) { throw "Missing installed file: $f" }
+          }
+          & (Join-Path $testDir "wb.exe") check (Join-Path $testDir "examples\console_hello\ConsoleHello.vbp")
+          if ($LASTEXITCODE -ne 0) { throw "Installed wb.exe check failed" }
+          $uninst = Join-Path $testDir "Uninstall.exe"
+          $uproc = Start-Process -FilePath $uninst -ArgumentList "/S" -Wait -PassThru
+          if ($uproc.ExitCode -ne 0) { throw "Silent uninstall failed with $($uproc.ExitCode)" }
+          for ($i = 0; $i -lt 30; $i++) {
+            if (-not (Test-Path (Join-Path $testDir "wb-ide.exe"))) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (Test-Path (Join-Path $testDir "wb-ide.exe")) { throw "Uninstall left wb-ide.exe behind" }
 
       - uses: actions/upload-artifact@v4
         with:
           name: wolfbasic-${{ matrix.platform }}
+          if-no-files-found: error
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.dmg
+            dist/*.exe
+
+  linux-packages:
+    name: Build & Test Linux Packages (.deb, .rpm, .pkg.tar.zst)
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Cargo.toml
+            .github/scripts
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wolfbasic-linux-x86_64
+          path: in
+
+      - name: Build and install-test .deb, .rpm, and Arch packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          fi
+          TB="wolfbasic-${V}-linux-x86_64.tar.gz"
+          test -s "in/$TB" || { echo "::error::missing in/$TB"; ls -la in; exit 1; }
+
+          IN="$PWD/in"
+          S="$PWD/.github/scripts"
+          OUT="$PWD/packages"
+          mkdir -p "$OUT"
+          U="$(id -u):$(id -g)"
+
+          echo "::group::Build .deb (ubuntu:22.04)"
+          docker run --rm -v "$IN:/in:ro" -v "$OUT:/out" -v "$S:/s:ro" ubuntu:22.04 bash -c "set -euo pipefail
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update >/dev/null
+            apt-get install -y dpkg-dev file binutils xz-utils >/dev/null
+            /s/wolfbasic-linux-packages.sh deb /in/$TB $V /out
+            chown -R $U /out"
+          echo "::endgroup::"
+
+          echo "::group::Build .rpm (fedora:latest)"
+          docker run --rm -v "$IN:/in:ro" -v "$OUT:/out" -v "$S:/s:ro" fedora:latest bash -c "set -euo pipefail
+            dnf -y -q install rpm-build file binutils findutils xz tar >/dev/null
+            /s/wolfbasic-linux-packages.sh rpm /in/$TB $V /out
+            chown -R $U /out"
+          echo "::endgroup::"
+
+          echo "::group::Build Arch .pkg.tar.zst (archlinux:latest)"
+          docker run --rm -v "$IN:/in:ro" -v "$OUT:/out" -v "$S:/s:ro" archlinux:latest bash -c "set -euo pipefail
+            pacman -Syu --noconfirm --needed base-devel file binutils >/dev/null
+            pacman -Fy >/dev/null
+            useradd -m b && mkdir -p /tmp/o && chown b /tmp/o
+            su b -c '/s/wolfbasic-linux-packages.sh arch /in/$TB $V /tmp/o'
+            cp /tmp/o/*.pkg.tar.zst /out/
+            chown -R $U /out"
+          echo "::endgroup::"
+
+          DEB="wolfbasic_${V}_amd64.deb"
+          RPM="wolfbasic-${V}-1.x86_64.rpm"
+          ARCH="wolfbasic-${V}-1-x86_64.pkg.tar.zst"
+          for f in "$DEB" "$RPM" "$ARCH"; do
+            [ -s "$OUT/$f" ] || { echo "::error::missing $f"; ls -la "$OUT"; exit 1; }
+          done
+
+          VERIFY_CMD='set -euo pipefail
+            ldd /opt/wolfbasic/wb-ide /opt/wolfbasic/wb /opt/wolfbasic/wb-stub > /tmp/ldd.txt
+            if grep "not found" /tmp/ldd.txt; then echo "::error::missing shared libraries"; exit 1; fi
+            wolfbasic --version
+            wb check /opt/wolfbasic/examples/console_hello/ConsoleHello.vbp
+            wb build /opt/wolfbasic/examples/console_hello/ConsoleHello.vbp -o /tmp/wb_pkg_smoke
+            /tmp/wb_pkg_smoke CI'
+
+          echo "::group::Install test .deb (ubuntu:22.04)"
+          docker run --rm -v "$OUT:/out:ro" ubuntu:22.04 bash -c "export DEBIAN_FRONTEND=noninteractive
+            apt-get update >/dev/null && apt-get install -y /out/$DEB >/dev/null
+            $VERIFY_CMD
+            echo deb OK"
+          echo "::endgroup::"
+
+          echo "::group::Install test .rpm (fedora:latest)"
+          docker run --rm -v "$OUT:/out:ro" fedora:latest bash -c "
+            dnf -y -q install /out/$RPM >/dev/null
+            $VERIFY_CMD
+            echo rpm OK"
+          echo "::endgroup::"
+
+          echo "::group::Install test Arch pkg (archlinux:latest)"
+          docker run --rm -v "$OUT:/out:ro" archlinux:latest bash -c "
+            pacman -Sy --noconfirm >/dev/null && pacman -U --noconfirm /out/$ARCH >/dev/null
+            $VERIFY_CMD
+            echo arch OK"
+          echo "::endgroup::"
+
+          ls -la "$OUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wolfbasic-linux-packages
+          path: packages/*
+          if-no-files-found: error
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, linux-packages]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
@@ -136,9 +371,12 @@ jobs:
           merge-multiple: true
 
       - name: Generate checksums
+        shell: bash
         run: |
           cd release-assets
-          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          shopt -s nullglob
+          files=( *.exe *.dmg *.deb *.rpm *.pkg.tar.zst *.tar.gz *.zip )
+          sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2

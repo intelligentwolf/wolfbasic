@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/License-GPL--3.0%20%7C%20MIT%2FApache--2.0-orange)](#license--copyright)
 [![Sponsor IntelligentWolf](https://img.shields.io/badge/Sponsor-IntelligentWolf-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/intelligentwolf)
 
-**Wolf Basic** is a Visual Basic 6–compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
+**Wolf Basic** is a VB6-compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
 
 Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and `.cls` class modules with full event-driven programming, data binding, networking, and desktop UI controls — compiled and executed natively on Windows, macOS (Apple Silicon & Intel), and Linux via Rust.
 
@@ -50,35 +50,42 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
 
 ## Download & Install (Windows, macOS & Linux)
 
-Prebuilt release archives (`wb-ide`, `wb` CLI, `wb-stub`, launchers, examples, and [`SHA256SUMS.txt`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt)) are published on **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases/latest)**:
+Installers, native Linux packages, portable archives, and [`SHA256SUMS.txt`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS.txt) are published on **[GitHub Releases](https://github.com/intelligentwolf/wolfbasic/releases/latest)** and **[wolfbasic.com](https://wolfbasic.com/)**:
 
-| Platform | Architecture | Download | Launch |
+| Platform | Package | Download | Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows** | `x86_64` | [`wolfbasic-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-windows-x86_64.zip) | `wolfbasic.cmd` or `wb-ide.exe` |
-| **macOS** | Apple Silicon (`arm64`) | [`wolfbasic-macos-aarch64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-macos-aarch64.tar.gz) | `./wolfbasic` or `./wb-ide` |
-| **macOS** | Intel (`x86_64`) | [`wolfbasic-macos-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-macos-x86_64.tar.gz) | `./wolfbasic` or `./wb-ide` |
-| **Linux** | `x86_64` | [`wolfbasic-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-linux-x86_64.tar.gz) | `./wolfbasic` or `./wb-ide` |
+| **Windows (`x86_64`)** | Setup Installer | [`WolfBasic-0.4.0-windows-x86_64-Setup.exe`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-windows-x86_64-Setup.exe) | NSIS installer (Start Menu, `.vbp` association, optional PATH, uninstaller) |
+| **Windows (`x86_64`)** | Portable Zip | [`wolfbasic-0.4.0-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-windows-x86_64.zip) | Extract and run `wolfbasic.cmd` or `wb-ide.exe` |
+| **macOS Silicon (`arm64`)** | App Bundle `.dmg` | [`WolfBasic-0.4.0-macos-aarch64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-aarch64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
+| **macOS Intel (`x86_64`)** | App Bundle `.dmg` | [`WolfBasic-0.4.0-macos-x86_64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-x86_64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
+| **Linux (`x86_64`)** | Signed Repo | [`https://wolfbasic.com/linux/setup.sh`](https://wolfbasic.com/linux/setup.sh) | APT (Debian/Ubuntu), DNF (Fedora/RHEL), Zypper (openSUSE), Pacman (Arch) |
+| **Debian / Ubuntu (`amd64`)** | `.deb` Package | [`wolfbasic_0.4.0_amd64.deb`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.4.0_amd64.deb) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Fedora / RHEL (`x86_64`)** | `.rpm` Package | [`wolfbasic-0.4.0-1.x86_64.rpm`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1.x86_64.rpm) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Arch Linux (`x86_64`)** | `.pkg.tar.zst` | [`wolfbasic-0.4.0-1-x86_64.pkg.tar.zst`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1-x86_64.pkg.tar.zst) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Linux (`x86_64`)** | Portable Tarball | [`wolfbasic-0.4.0-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-linux-x86_64.tar.gz) | Extract and run `./wolfbasic` |
 
 ### Platform Quick Launch
 
-- **Windows** — Extract `wolfbasic-windows-x86_64.zip` and run:
+- **Linux (Recommended — Signed System Package Repository)** — Debian, Ubuntu, Mint, Fedora, RHEL/Rocky/Alma, openSUSE, Arch, Manjaro:
+  ```bash
+  sudo bash -c "$(curl -fsSL https://wolfbasic.com/linux/setup.sh)"
+  wolfbasic
+  ```
+  Or install directly from a downloaded tarball:
+  ```bash
+  tar -xzf wolfbasic-0.4.0-linux-x86_64.tar.gz
+  cd wolfbasic-0.4.0-linux-x86_64
+  ./wolfbasic
+  ```
+- **Windows** — Run `WolfBasic-0.4.0-windows-x86_64-Setup.exe` (adds Start Menu shortcuts, optional `PATH`, `.vbp` association, and `Uninstall.exe`), or extract `wolfbasic-0.4.0-windows-x86_64.zip`:
   ```bat
-  wolfbasic.cmd
-  wolfbasic.cmd check examples\data_binding_demo\DataDemo.vbp
-  wolfbasic.cmd build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe
+  wb check examples\data_binding_demo\DataDemo.vbp
+  wb build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe
   ```
-- **macOS** — Extract the archive for your Mac (`aarch64` for Apple Silicon or `x86_64` for Intel); since release binaries use ad-hoc signing rather than Apple notarization, clear the download quarantine attribute before first launch:
+- **macOS** — Open `WolfBasic-0.4.0-macos-aarch64.dmg` (Apple Silicon) or `WolfBasic-0.4.0-macos-x86_64.dmg` (Intel) and drag **Wolf Basic Studio.app** to **Applications**. Since releases use ad-hoc signing rather than Apple notarization, clear quarantine on first launch:
   ```bash
-  tar -xzf wolfbasic-macos-aarch64.tar.gz   # or wolfbasic-macos-x86_64.tar.gz
-  xattr -dr com.apple.quarantine wolfbasic-macos-aarch64
-  cd wolfbasic-macos-aarch64
-  ./wolfbasic
-  ```
-- **Linux** — Extract `wolfbasic-linux-x86_64.tar.gz` and run:
-  ```bash
-  tar -xzf wolfbasic-linux-x86_64.tar.gz
-  cd wolfbasic-linux-x86_64
-  ./wolfbasic
+  xattr -dr com.apple.quarantine "/Applications/Wolf Basic Studio.app"
+  open "/Applications/Wolf Basic Studio.app"
   ```
 
 ---
