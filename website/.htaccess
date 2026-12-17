@@ -1,13 +1,6 @@
 DirectoryIndex index.html
 ErrorDocument 404 /404.html
 
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{HTTPS} !=on
-  RewriteCond %{HTTP:X-Forwarded-Proto} !https
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-</IfModule>
-
 <IfModule mod_mime.c>
   AddType text/plain .txt
   AddCharset utf-8 .html .css .js .xml .txt
