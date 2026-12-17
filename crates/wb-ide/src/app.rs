@@ -51,6 +51,8 @@ pub struct WolfBasicIdeApp {
     new_proj_name_custom: bool,
     show_exit_prompt: bool,
     allow_close: bool,
+    splash: crate::splash::SplashState,
+    brand_icon: Option<egui::TextureHandle>,
 }
 
 impl WolfBasicIdeApp {
@@ -106,6 +108,8 @@ impl WolfBasicIdeApp {
             new_proj_name_custom: false,
             show_exit_prompt: false,
             allow_close: false,
+            splash: crate::splash::SplashState::new(),
+            brand_icon: None,
         }
     }
 
@@ -391,6 +395,7 @@ impl eframe::App for WolfBasicIdeApp {
             self.theme = apply_theme(ui.ctx(), self.theme_mode);
             self.applied_theme = true;
         }
+        crate::splash::ensure_brand_texture(ui.ctx(), &mut self.brand_icon);
 
         // Intercept window close button if unsaved changes exist
         if ui.ctx().input(|i| i.viewport().close_requested()) && !self.allow_close && self.project.is_dirty() {
@@ -1446,6 +1451,8 @@ impl eframe::App for WolfBasicIdeApp {
             }
         }
 
-        self.help.show(ui.ctx(), &self.theme);
+        self.help
+            .show(ui.ctx(), &self.theme, self.brand_icon.as_ref());
+        self.splash.show(ui.ctx(), self.brand_icon.as_ref());
     }
 }

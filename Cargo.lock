@@ -3990,6 +3990,7 @@ dependencies = [
  "arboard",
  "eframe",
  "egui",
+ "png",
  "rfd",
  "serde_json",
  "wb-compiler",

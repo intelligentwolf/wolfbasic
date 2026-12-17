@@ -1,4 +1,4 @@
-use egui::{CornerRadius, Key, Stroke, Vec2};
+use egui::{CornerRadius, Key, Stroke, TextureHandle, Vec2};
 use wb_ui::WolfTheme;
 
 pub const COPYRIGHT_HOLDER: &str = "IntelligentWolf Ltd";
@@ -24,7 +24,12 @@ pub struct HelpWindowState {
 }
 
 impl HelpWindowState {
-    pub fn show(&mut self, ctx: &egui::Context, theme: &WolfTheme) {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        theme: &WolfTheme,
+        brand_icon: Option<&TextureHandle>,
+    ) {
         if self.show_help {
             let mut open = self.show_help;
             egui::Window::new("Wolf Basic Studio Help")
@@ -145,8 +150,19 @@ impl HelpWindowState {
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
                     ui.set_min_width(420.0);
-                    ui.heading("Wolf Basic Studio");
-                    ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                    ui.horizontal(|ui| {
+                        if let Some(tex) = brand_icon {
+                            ui.add(
+                                egui::Image::from_texture((tex.id(), Vec2::splat(56.0)))
+                                    .corner_radius(CornerRadius::same(10)),
+                            );
+                            ui.add_space(10.0);
+                        }
+                        ui.vertical(|ui| {
+                            ui.heading("Wolf Basic Studio");
+                            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                        });
+                    });
                     ui.add_space(6.0);
                     ui.label("Pure-Rust VB6-compatible compiler, bytecode VM, standalone binary packer, and visual form designer.");
                     ui.add_space(10.0);
