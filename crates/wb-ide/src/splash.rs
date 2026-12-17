@@ -1,21 +1,20 @@
 use egui::{
-    Align2, Area, Color32, ColorImage, CornerRadius, FontId, Id, Key, Order, Rect, Shadow,
-    Stroke, TextureHandle, TextureOptions, Vec2,
+    Align, Align2, Area, Color32, ColorImage, CornerRadius, FontId, Id, Key, Layout, Order, Rect,
+    Shadow, Stroke, TextureHandle, TextureOptions, Vec2,
 };
 use std::io::Cursor;
 use std::time::{Duration, Instant};
 
 pub const BRAND_ICON_PNG: &[u8] = include_bytes!("../../../assets/wolfbasic.png");
+pub const SPLASH_LOGO_PNG: &[u8] = include_bytes!("../../../assets/wolfbasic-splash-logo.png");
 
 const SPLASH_DURATION: Duration = Duration::from_millis(1800);
-const SPLASH_NAVY: Color32 = Color32::from_rgb(20, 36, 75);
-const SPLASH_AMBER: Color32 = Color32::from_rgb(230, 138, 46);
-const SPLASH_BLUE: Color32 = Color32::from_rgb(29, 78, 216);
+const WOLF_RED: Color32 = Color32::from_rgb(220, 38, 38);
 const SPLASH_BG: Color32 = Color32::from_rgb(247, 246, 243);
 const SPLASH_BORDER: Color32 = Color32::from_rgb(217, 215, 210);
 
-pub fn decode_brand_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
-    let mut decoder = png::Decoder::new(Cursor::new(BRAND_ICON_PNG));
+pub fn decode_png_rgba(png_bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    let mut decoder = png::Decoder::new(Cursor::new(png_bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
     let mut reader = decoder.read_info().ok()?;
     let buf_len = reader.output_buffer_size()?;
@@ -44,6 +43,10 @@ pub fn decode_brand_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
     Some((rgba, info.width, info.height))
 }
 
+pub fn decode_brand_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
+    decode_png_rgba(BRAND_ICON_PNG)
+}
+
 pub fn load_window_icon() -> Option<egui::IconData> {
     let (rgba, width, height) = decode_brand_icon_rgba()?;
     Some(egui::IconData {
@@ -62,6 +65,19 @@ pub fn ensure_brand_texture<'a>(
     {
         let img = ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba);
         *slot = Some(ctx.load_texture("wolfbasic-brand-icon", img, TextureOptions::LINEAR));
+    }
+    slot.as_ref()
+}
+
+pub fn ensure_splash_wordmark_texture<'a>(
+    ctx: &egui::Context,
+    slot: &'a mut Option<TextureHandle>,
+) -> Option<&'a TextureHandle> {
+    if slot.is_none()
+        && let Some((rgba, width, height)) = decode_png_rgba(SPLASH_LOGO_PNG)
+    {
+        let img = ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba);
+        *slot = Some(ctx.load_texture("wolfbasic-splash-wordmark", img, TextureOptions::LINEAR));
     }
     slot.as_ref()
 }
@@ -103,7 +119,7 @@ impl SplashState {
         (elapsed.as_secs_f32() / total).clamp(0.0, 1.0)
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, icon_tex: Option<&TextureHandle>) {
+    pub fn show(&mut self, ctx: &egui::Context, wordmark_tex: Option<&TextureHandle>) {
         if !self.is_active() {
             return;
         }
@@ -131,7 +147,7 @@ impl SplashState {
             .show(ctx, |ui| {
                 ui.allocate_rect(screen, egui::Sense::click());
                 ui.painter()
-                    .rect_filled(screen, 0.0, Color32::from_black_alpha(120));
+                    .rect_filled(screen, 0.0, Color32::from_black_alpha(130));
             });
 
         Area::new(Id::unique("wb_splash_card"))
@@ -147,66 +163,55 @@ impl SplashState {
                         offset: [0, 12],
                         blur: 28,
                         spread: 2,
-                        color: Color32::from_black_alpha(95),
+                        color: Color32::from_black_alpha(100),
                     })
-                    .inner_margin(26.0);
+                    .inner_margin(28.0);
 
                 let resp = frame
                     .show(ui, |ui| {
-                        ui.set_min_size(Vec2::new(540.0, 196.0));
-                        ui.set_max_width(540.0);
+                        ui.set_min_size(Vec2::new(520.0, 210.0));
+                        ui.set_max_width(520.0);
 
-                        ui.horizontal(|ui| {
+                        ui.with_layout(Layout::top_down(Align::Center), |ui| {
                             ui.add_space(4.0);
-                            if let Some(tex) = icon_tex {
-                                ui.add(
-                                    egui::Image::from_texture((tex.id(), Vec2::splat(112.0)))
-                                        .corner_radius(CornerRadius::same(18)),
-                                );
-                            }
-                            ui.add_space(22.0);
-                            ui.vertical(|ui| {
-                                ui.add_space(6.0);
-                                ui.label(
-                                    egui::RichText::new("Wolf Basic")
-                                        .font(FontId::proportional(31.0))
-                                        .strong()
-                                        .color(SPLASH_NAVY),
-                                );
-                                ui.add_space(2.0);
-                                ui.label(
-                                    egui::RichText::new(
-                                        "Studio IDE & Native Compiler  •  IntelligentWolf Ltd",
-                                    )
-                                    .font(FontId::proportional(13.5))
-                                    .color(Color32::from_rgb(51, 65, 85)),
-                                );
-                                ui.add_space(16.0);
-                                let stage = if t < 0.38 {
-                                    "Initializing Rust bytecode VM..."
-                                } else if t < 0.78 {
-                                    "Loading Form Designer & Toolbox..."
+                            if let Some(tex) = wordmark_tex {
+                                let size = tex.resolution_vec2();
+                                let w = 360.0f32;
+                                let h = if size.x > 0.0 {
+                                    w * (size.y / size.x)
                                 } else {
-                                    "Ready"
+                                    100.0
                                 };
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "Version {}  •  {stage}",
-                                        env!("CARGO_PKG_VERSION")
-                                    ))
-                                    .font(FontId::proportional(12.0))
-                                    .color(Color32::from_rgb(100, 116, 139)),
-                                );
-                                ui.add_space(4.0);
-                                ui.label(
-                                    egui::RichText::new("Click or press Esc to continue")
-                                        .font(FontId::proportional(10.5))
-                                        .color(Color32::from_rgb(148, 163, 184)),
-                                );
-                            });
+                                ui.add(egui::Image::from_texture((tex.id(), Vec2::new(w, h))));
+                            }
+                            ui.add_space(16.0);
+                            ui.label(
+                                egui::RichText::new(
+                                    "Studio IDE & Native Rust Compiler  •  IntelligentWolf Ltd",
+                                )
+                                .font(FontId::proportional(13.5))
+                                .strong()
+                                .color(Color32::from_rgb(37, 35, 37)),
+                            );
+                            ui.add_space(6.0);
+                            let stage = if t < 0.38 {
+                                "Initializing Rust bytecode VM..."
+                            } else if t < 0.78 {
+                                "Loading Form Designer & Toolbox..."
+                            } else {
+                                "Ready"
+                            };
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Version {}  •  {stage}",
+                                    env!("CARGO_PKG_VERSION")
+                                ))
+                                .font(FontId::proportional(12.0))
+                                .color(Color32::from_rgb(100, 116, 139)),
+                            );
+                            ui.add_space(18.0);
                         });
 
-                        ui.add_space(20.0);
                         let (bar_rect, _) = ui.allocate_exact_size(
                             Vec2::new(ui.available_width(), 6.0),
                             egui::Sense::hover(),
@@ -215,29 +220,15 @@ impl SplashState {
                         painter.rect_filled(
                             bar_rect,
                             CornerRadius::same(3),
-                            Color32::from_rgb(230, 227, 220),
+                            Color32::from_rgb(226, 224, 218),
                         );
 
                         let fill_w = (bar_rect.width() * t).max(8.0);
-                        let steps = 24usize;
-                        let seg_w = fill_w / steps as f32;
-                        for s in 0..steps {
-                            let u = (s as f32 + 0.5) / steps as f32;
-                            let r = lerp_u8(SPLASH_AMBER.r(), SPLASH_BLUE.r(), u);
-                            let g = lerp_u8(SPLASH_AMBER.g(), SPLASH_BLUE.g(), u);
-                            let b = lerp_u8(SPLASH_AMBER.b(), SPLASH_BLUE.b(), u);
-                            let x0 = bar_rect.min.x + s as f32 * seg_w;
-                            let x1 = (x0 + seg_w + 0.6).min(bar_rect.min.x + fill_w);
-                            let seg = Rect::from_min_max(
-                                egui::pos2(x0, bar_rect.min.y),
-                                egui::pos2(x1, bar_rect.max.y),
-                            );
-                            painter.rect_filled(
-                                seg,
-                                CornerRadius::same(if s == 0 || s + 1 == steps { 3 } else { 0 }),
-                                Color32::from_rgb(r, g, b),
-                            );
-                        }
+                        let fill_rect = Rect::from_min_max(
+                            bar_rect.min,
+                            egui::pos2(bar_rect.min.x + fill_w, bar_rect.max.y),
+                        );
+                        painter.rect_filled(fill_rect, CornerRadius::same(3), WOLF_RED);
                     })
                     .response;
 
@@ -246,11 +237,6 @@ impl SplashState {
                 }
             });
     }
-}
-
-fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
-    let t = t.clamp(0.0, 1.0);
-    (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8
 }
 
 #[cfg(test)]
@@ -263,6 +249,15 @@ mod tests {
         assert_eq!(decoded.1, 256);
         assert_eq!(decoded.2, 256);
         assert_eq!(decoded.0.len(), 256 * 256 * 4);
+    }
+
+    #[test]
+    fn splash_wordmark_png_decodes_cleanly() {
+        let decoded =
+            decode_png_rgba(SPLASH_LOGO_PNG).expect("embedded wolfbasic-splash-logo.png must decode");
+        assert_eq!(decoded.1, 640);
+        assert!(decoded.2 > 100);
+        assert_eq!(decoded.0.len(), (decoded.1 * decoded.2 * 4) as usize);
     }
 
     #[test]

@@ -235,11 +235,25 @@ pre code {
   }
 }
 
-.brand img {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+.brand img.brand-logo {
+  height: 28px;
+  width: auto;
+  border-radius: 0;
   flex-shrink: 0;
+}
+
+.footer-brand-logo {
+  height: 24px;
+  width: auto;
+  display: block;
+}
+
+html[data-theme="dark"] .logo-for-light {
+  display: none !important;
+}
+
+html[data-theme="light"] .logo-for-dark {
+  display: none !important;
 }
 
 .brand-tag {

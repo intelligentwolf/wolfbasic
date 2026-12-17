@@ -18,14 +18,14 @@
   <meta property="og:description" content="Native Windows Setup.exe, macOS .dmg disk images, signed APT/DNF/Zypper/Pacman Linux repositories, and SHA-256 checksums.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://wolfbasic.com/download/">
-  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic-og.png?v=20261217b">
+  <meta property="og:image" content="https://wolfbasic.com/assets/wolfbasic-og.png?v=20261217c">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://wolfbasic.com/assets/wolfbasic-og.png?v=20261217b">
-  <link rel="icon" href="/favicon.ico?v=20261217b" sizes="any">
-  <link rel="icon" type="image/png" href="/assets/wolfbasic.png?v=20261217b">
-  <link rel="apple-touch-icon" href="/assets/wolfbasic.png?v=20261217b">
+  <meta name="twitter:image" content="https://wolfbasic.com/assets/wolfbasic-og.png?v=20261217c">
+  <link rel="icon" href="/favicon.ico?v=20261217c" sizes="any">
+  <link rel="icon" type="image/png" href="/assets/wolfbasic.png?v=20261217c">
+  <link rel="apple-touch-icon" href="/assets/wolfbasic.png?v=20261217c">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -62,7 +62,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="/styles.css?v=20261217b">
+  <link rel="stylesheet" href="/styles.css?v=20261217c">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -70,8 +70,8 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="/" aria-label="Wolf Basic home">
-        <img src="/assets/wolfbasic.png?v=20261217b" alt="" width="34" height="34">
-        <span>Wolf Basic</span>
+        <img class="brand-logo logo-for-dark" src="/assets/wolfbasic-logo.png?v=20261217c" alt="Wolf Basic" height="28">
+        <img class="brand-logo logo-for-light" src="/assets/wolfbasic-logo-dark.png?v=20261217c" alt="Wolf Basic" height="28">
         <span class="brand-tag tabular" id="header-version-badge">v0.4.0</span>
       </a>
 
@@ -121,7 +121,7 @@
     <section class="section">
       <div class="container">
         <div class="card-grid-4">
-          <article class="card" data-platform-card="windows">
+          <article class="card highlight" data-platform-card="windows">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <h2>Windows</h2>
               <span class="badge">x86_64</span>
@@ -136,7 +136,7 @@
             </div>
           </article>
 
-          <article class="card" data-platform-card="macos-arm">
+          <article class="card highlight" data-platform-card="macos-arm">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <h2>macOS Silicon</h2>
               <span class="badge">arm64</span>
@@ -151,7 +151,7 @@
             </div>
           </article>
 
-          <article class="card" data-platform-card="macos-intel">
+          <article class="card highlight" data-platform-card="macos-intel">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <h2>macOS Intel</h2>
               <span class="badge">x86_64</span>
@@ -166,7 +166,7 @@
             </div>
           </article>
 
-          <article class="card" data-platform-card="linux">
+          <article class="card highlight" data-platform-card="linux">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <h2>Linux</h2>
               <span class="badge">x86_64</span>
@@ -323,9 +323,9 @@ cargo test --workspace
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-          <img src="/assets/wolfbasic.png?v=20261217b" alt="" width="28" height="28" style="border-radius:6px;">
-          <strong>Wolf Basic</strong>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <img class="footer-brand-logo logo-for-dark" src="/assets/wolfbasic-logo.png?v=20261217c" alt="Wolf Basic" height="24">
+          <img class="footer-brand-logo logo-for-light" src="/assets/wolfbasic-logo-dark.png?v=20261217c" alt="Wolf Basic" height="24">
         </div>
         <p style="font-size:0.9rem;margin-bottom:8px;">
           Copyright &copy; 2026 IntelligentWolf Ltd<br>
@@ -368,6 +368,6 @@ cargo test --workspace
   </footer>
 
   <div class="status-toast" id="status-toast" role="status" aria-live="polite" hidden></div>
-  <script src="/app.js?v=20261217b" defer></script>
+  <script src="/app.js?v=20261217c" defer></script>
 </body>
 </html>

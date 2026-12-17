@@ -148,10 +148,6 @@
   }
   updateHeroDownload(currentVersion);
 
-  const matchingCard = document.querySelector('[data-platform-card="' + detected.key + '"]');
-  if (matchingCard) {
-    matchingCard.classList.add("highlight");
-  }
   const matchingQsTab = document.getElementById(detected.qsTabId);
   const qsTablist = document.querySelector('[data-tablist="quickstart-tabs"]');
   if (matchingQsTab && qsTablist) {
