@@ -6,7 +6,7 @@
 - Source Repository: https://github.com/intelligentwolf/wolfbasic
 - Discord Community: https://discord.gg/afhaqhJ9kE
 - Latest Release: https://github.com/intelligentwolf/wolfbasic/releases/latest (v0.4.0)
-- Company Hub: https://intelligentwolf.com
+- IntelligentWolf AI Business Platform: https://intelligentwolf.com
 - Development Portal: https://wolf.uk.com
 - Address: IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
 
@@ -65,6 +65,7 @@
 
 ## Other Products by IntelligentWolf Ltd
 
+- IntelligentWolf.com (A floor of AI staff & manager Alex running your business back office — leads, WolfPhone, CRM, invoicing, social media, Design & Build Studios): https://intelligentwolf.com
 - WolfStack: https://wolfstack.org
 - WolfProxy: https://github.com/intelligentwolf/wolfproxy
 - Wolf Territories Grid & WolfViewer: https://wolf-grid.com

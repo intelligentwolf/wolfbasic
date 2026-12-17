@@ -198,8 +198,9 @@ cargo test --workspace
 > Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom  
 > Web: [https://intelligentwolf.com](https://intelligentwolf.com) · Dev: [https://wolf.uk.com](https://wolf.uk.com) · Wolf Basic: [https://wolfbasic.com](https://wolfbasic.com) · Discord: [discord.gg/afhaqhJ9kE](https://discord.gg/afhaqhJ9kE) · GitHub: [@intelligentwolf](https://github.com/intelligentwolf)
 
-We build high-performance native infrastructure, developer tooling, and connected 3D online experiences in Rust, C++, and modern web technologies:
+We build AI business platforms, high-performance native infrastructure, developer tooling, and connected 3D online experiences in Rust, C++, and modern web technologies:
 
+- **[IntelligentWolf.com](https://intelligentwolf.com)** — A floor of AI staff — and a manager called Alex — running the back office of your business (leads, enquiries, WolfPhone call answering, CRM, invoicing, social media, Design Studio, and Build Studio), where nothing goes out without your yes.
 - **[WolfStack](https://wolfstack.org)** ([GitHub](https://github.com/intelligentwolf/WolfStack)) — IntelligentWolf's flagship server management platform and infrastructure control plane.
 - **[WolfProxy](https://github.com/intelligentwolf/wolfproxy)** — High-performance reverse proxy and traffic gateway built by the Wolf Software Systems / IntelligentWolf team.
 - **[Wolf Territories Grid](https://wolf-grid.com)** & **[WolfViewer](https://github.com/intelligentwolf/wolfviewer)** — A living, free 3D & VR online virtual world powered by our custom desktop engine (**WolfViewer**), featuring playable 3D arcade & parlour games, live Earth weather & settling snow, ocean encounters, railways/ships/space exploration, and Wolf Coins.
