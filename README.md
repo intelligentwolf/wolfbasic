@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/wolfbasic-banner.png" alt="Wolf Basic Studio — VB6-Compatible IDE, Compiler & Native Rust Runtime" width="760">
+</p>
+
 # Wolf Basic
 
 [![CI](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml/badge.svg)](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml)

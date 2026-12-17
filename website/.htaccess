@@ -3,6 +3,7 @@ ErrorDocument 404 /404.html
 
 <IfModule mod_mime.c>
   AddType text/plain .txt
+  AddType image/x-icon .ico
   AddCharset utf-8 .html .css .js .xml .txt
 </IfModule>
 
@@ -10,11 +11,19 @@ ErrorDocument 404 /404.html
   Header set X-Content-Type-Options "nosniff"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
   Header set X-Frame-Options "SAMEORIGIN"
+  <FilesMatch "\.(html|xml|txt)$">
+    Header set Cache-Control "no-cache, must-revalidate, max-age=0"
+  </FilesMatch>
+  <FilesMatch "\.(css|js)$">
+    Header set Cache-Control "public, max-age=300, must-revalidate"
+  </FilesMatch>
 </IfModule>
 
 <IfModule mod_expires.c>
   ExpiresActive On
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType text/css "access plus 5 minutes"
+  ExpiresByType application/javascript "access plus 5 minutes"
   ExpiresByType image/png "access plus 7 days"
-  ExpiresByType text/css "access plus 1 day"
-  ExpiresByType application/javascript "access plus 1 day"
+  ExpiresByType image/x-icon "access plus 7 days"
 </IfModule>
