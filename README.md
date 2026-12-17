@@ -4,12 +4,21 @@
 
 # Wolf Basic
 
+[![Website](https://img.shields.io/badge/Website-wolfbasic.com-DC2626)](https://wolfbasic.com)
 [![CI](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml/badge.svg)](https://github.com/intelligentwolf/wolfbasic/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/intelligentwolf/wolfbasic)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
-[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/intelligentwolf/wolfbasic/releases/latest)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://wolfbasic.com/download/)
 [![License](https://img.shields.io/badge/License-GPL--3.0%20%7C%20MIT%2FApache--2.0-orange)](#license--copyright)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/afhaqhJ9kE)
 [![Sponsor IntelligentWolf](https://img.shields.io/badge/Sponsor-IntelligentWolf-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/intelligentwolf)
+
+<p>
+  <strong><a href="https://wolfbasic.com">Official Website (wolfbasic.com)</a></strong> &middot;
+  <strong><a href="https://wolfbasic.com/download/">Downloads &amp; Linux Repos</a></strong> &middot;
+  <strong><a href="https://wolfbasic.com/features/">Features &amp; Docs</a></strong> &middot;
+  <strong><a href="https://discord.gg/afhaqhJ9kE">Join Discord Community</a></strong> &middot;
+  <strong><a href="https://github.com/sponsors/intelligentwolf">GitHub Sponsors</a></strong>
+</p>
 
 **Wolf Basic** is a VB6-compatible visual IDE (**Wolf Basic Studio**), compiler, pure-Rust bytecode VM, native UI runtime, and standalone executable packer built by **[IntelligentWolf Ltd](https://wolf.uk.com)**.
 
@@ -187,18 +196,20 @@ cargo test --workspace
 
 > **IntelligentWolf Ltd**  
 > Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom  
-> Web: [https://wolf.uk.com](https://wolf.uk.com) · GitHub: [@intelligentwolf](https://github.com/intelligentwolf)
+> Web: [https://intelligentwolf.com](https://intelligentwolf.com) · Dev: [https://wolf.uk.com](https://wolf.uk.com) · Wolf Basic: [https://wolfbasic.com](https://wolfbasic.com) · Discord: [discord.gg/afhaqhJ9kE](https://discord.gg/afhaqhJ9kE) · GitHub: [@intelligentwolf](https://github.com/intelligentwolf)
 
 We build high-performance native infrastructure, developer tooling, and connected 3D online experiences in Rust, C++, and modern web technologies:
 
 - **[WolfStack](https://wolfstack.org)** ([GitHub](https://github.com/intelligentwolf/WolfStack)) — IntelligentWolf's flagship server management platform and infrastructure control plane.
 - **[WolfProxy](https://github.com/intelligentwolf/wolfproxy)** — High-performance reverse proxy and traffic gateway built by the Wolf Software Systems / IntelligentWolf team.
 - **[Wolf Territories Grid](https://wolf-grid.com)** & **[WolfViewer](https://github.com/intelligentwolf/wolfviewer)** — A living, free 3D & VR online virtual world powered by our custom desktop engine (**WolfViewer**), featuring playable 3D arcade & parlour games, live Earth weather & settling snow, ocean encounters, railways/ships/space exploration, and Wolf Coins.
-- **Wolf Basic** *(this repository)* — Bringing classic rapid visual application development, forms, classes, data binding, and single-binary compilation to modern Rust desktops.
+- **[Wolf Basic](https://wolfbasic.com)** *(this repository)* — Bringing classic rapid visual application development, forms, classes, data binding, and single-binary compilation to modern Rust desktops and headless servers.
 
-### Support & Sponsor
+### Community, Website & Support
 
-If you find Wolf Basic or IntelligentWolf's open-source tools useful, you can support our ongoing development via **[GitHub Sponsors (@intelligentwolf)](https://github.com/sponsors/intelligentwolf)** (also accessible from the **Sponsor** button at the top of this repository).
+- **Official Website & Documentation:** **[https://wolfbasic.com](https://wolfbasic.com)** (downloads, signed Linux package repositories, console app guide, and examples)
+- **Discord Community:** **[https://discord.gg/afhaqhJ9kE](https://discord.gg/afhaqhJ9kE)** (chat with the team, share `.vbp` projects, ask questions, and suggest features)
+- **Sponsor Development:** **[GitHub Sponsors (@intelligentwolf)](https://github.com/sponsors/intelligentwolf)** (also accessible from the **Sponsor** button at the top of this repository)
 
 ---
 
