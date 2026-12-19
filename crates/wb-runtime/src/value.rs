@@ -1,4 +1,5 @@
 use crate::error::RuntimeError;
+use crate::wolfkit::WolfComponentInstance;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -209,6 +210,8 @@ pub enum SubCollectionKind {
     StatusPanels,
     DataGridColumns,
     RecordsetFields,
+    WebLinks,
+    WebImages,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,6 +225,11 @@ pub enum SubItemKind {
     ListSubItems,
     DataRecordset,
     DataField,
+    WebDocument,
+    WebBody,
+    WebElement,
+    WebLinkItem,
+    WebImageItem,
 }
 
 #[derive(Debug, Clone)]
@@ -250,6 +258,7 @@ pub enum ObjectRef {
     },
     Class(Shared<VbClassInstance>),
     Collection(Shared<VbCollection>),
+    WolfComponent(Shared<WolfComponentInstance>),
     ErrObj,
     DebugObj,
     AppObj,
@@ -324,6 +333,7 @@ impl Variant {
             Self::Object(Some(ObjectRef::ControlSubItem { .. })) => "Object",
             Self::Object(Some(ObjectRef::Class(_))) => "Object",
             Self::Object(Some(ObjectRef::Collection(_))) => "Collection",
+            Self::Object(Some(ObjectRef::WolfComponent(inst))) => inst.borrow().class_name(),
             Self::Object(Some(ObjectRef::ErrObj)) => "ErrObject",
             Self::Object(Some(ObjectRef::DebugObj)) => "Debug",
             Self::Object(Some(ObjectRef::AppObj)) => "App",
@@ -754,6 +764,7 @@ fn object_ptr_eq(a: &ObjectRef, b: &ObjectRef) -> bool {
         ) => fa.eq_ignore_ascii_case(fb) && ca.eq_ignore_ascii_case(cb) && ia == ib,
         (ObjectRef::Class(ca), ObjectRef::Class(cb)) => Rc::ptr_eq(ca, cb),
         (ObjectRef::Collection(ca), ObjectRef::Collection(cb)) => Rc::ptr_eq(ca, cb),
+        (ObjectRef::WolfComponent(ca), ObjectRef::WolfComponent(cb)) => Rc::ptr_eq(ca, cb),
         (
             ObjectRef::ControlSubCollection {
                 form_name: fa,

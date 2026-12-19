@@ -1404,6 +1404,18 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
             push_font_specs(&mut out);
             push_common_visual(&mut out);
         }
+        "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "URL", category: PropCategory::Data, kind: PropKind::Text, description: "Initial HTTP/HTTPS, file://, data:, or about: URL loaded on Form_Load." },
+                PropSpec { key: "HomeURL", category: PropCategory::Data, kind: PropKind::Text, description: "Home URL navigated when GoHome or the Home button is triggered." },
+                PropSpec { key: "AddressBar", category: PropCategory::Appearance, kind: PropKind::Bool { default: true }, description: "Displays the interactive URL address bar at the top of the browser." },
+                PropSpec { key: "ToolBar", category: PropCategory::Appearance, kind: PropKind::Bool { default: true }, description: "Displays Back, Forward, Refresh/Stop, and Home navigation buttons." },
+                PropSpec { key: "StatusBar", category: PropCategory::Appearance, kind: PropKind::Bool { default: true }, description: "Displays the bottom status text and HTTP status code bar." },
+                PropSpec { key: "Silent", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Suppresses built-in error banners when navigation fails." },
+                PropSpec { key: "Offline", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Restricts WebBrowser to local/offline content (blocks remote HTTP/HTTPS)." },
+            ]);
+            push_common_visual(&mut out);
+        }
         "inetctlsobjects.inet" | "inet" => {
             out.extend_from_slice(&[
                 PropSpec { key: "URL", category: PropCategory::Data, kind: PropKind::Text, description: "Target HTTP/HTTPS endpoint URL." },
@@ -1529,6 +1541,7 @@ mod tests {
             "MSComctlLib.StatusBar",
             "VB.Data",
             "MSAdodcLib.Adodc",
+            "SHDocVwCtl.WebBrowser",
             "InetCtlsObjects.Inet",
             "MSWinsockLib.Winsock",
             "MSComDlg.CommonDialog",

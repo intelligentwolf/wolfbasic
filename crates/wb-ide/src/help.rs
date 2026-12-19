@@ -97,8 +97,10 @@ impl HelpWindowState {
                                 ui.label("• Form.KeyPreview = True intercepts keyboard events on the Form before dispatching to the focused control.");
                             }
                             HelpTab::ControlsAndNetwork => {
-                                ui.heading("Data Source Control, Grids & Network Controls");
+                                ui.heading("WebBrowser, Wolf.* Enterprise Components, Data & Grids");
                                 ui.add_space(4.0);
+                                ui.label("• WebBrowser (SHDocVwCtl.WebBrowser): Pure-Rust internet browser with HTTPS/TLS 1.3, HTML5 layout, inline images, tables & forms. Supports Navigate, Navigate2, GoBack, GoForward, GoHome, Refresh, Stop, LoadHTML, LocationURL, LocationName, Busy, ReadyState, Document (Title, Body, Links, Images, GetElementById, Open/Write/Close), BeforeNavigate2 (Cancel), DocumentComplete, ProgressChange, TitleChange, StatusTextChange, CommandStateChange, and NavigateError.");
+                                ui.label("• Wolf.* Native Enterprise Components (Dim x As New WolfHttp or CreateObject(\"Wolf.Http\")): WolfHttp / WolfHttpRequest / WolfHttpResponse, WolfJsonObject / WolfJsonArray (nested paths), WolfCrypt (AES-128/192/256, SHA-256/384/512, HMAC, Base64/Hex), WolfJwt (HS256/384/512), WolfZip / WolfGzip (PKZIP & Gzip), WolfFtp (FTP & FTPS TLS), WolfMailMan / WolfEmail (SMTP/STARTTLS/SMTPS + MIME attachments), WolfXml, WolfCsv, WolfStringBuilder, and WolfBinData.");
                                 ui.label("• Data / Adodc Control: Bind TextBox, Label, CheckBox, OptionButton, ComboBox, Slider, ProgressBar, or DataGrid via DataSource and DataField for live two-way binding.");
                                 ui.label("• Supported Backends: SQLite (:memory: or .db/.sqlite), MariaDB / MySQL (mariadb://user:pass@host:3306/db or Server=...;Database=...;Uid=...;Pwd=...), HTTP/JSON REST APIs (https://...), and local .json / .csv files.");
                                 ui.label("• Recordset API: Refresh, Execute, UpdateRecord, UpdateControls, MoveFirst/Previous/Next/Last, AddNew, Edit, Update, Delete, FindFirst, Fields, BOF, EOF, RecordCount.");

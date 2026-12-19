@@ -178,6 +178,49 @@ const WINSOCK_EVENTS: &[EventSig] = &[
     },
 ];
 
+const WEBBROWSER_EVENTS: &[EventSig] = &[
+    EventSig {
+        name: "DocumentComplete",
+        params: "ByVal pDisp As Object, URL As Variant",
+    },
+    EventSig {
+        name: "BeforeNavigate2",
+        params: "ByVal pDisp As Object, URL As Variant, Flags As Variant, TargetFrameName As Variant, PostData As Variant, Headers As Variant, Cancel As Boolean",
+    },
+    EventSig {
+        name: "NavigateComplete2",
+        params: "ByVal pDisp As Object, URL As Variant",
+    },
+    EventSig { name: "DownloadBegin", params: "" },
+    EventSig { name: "DownloadComplete", params: "" },
+    EventSig {
+        name: "ProgressChange",
+        params: "ByVal Progress As Long, ByVal ProgressMax As Long",
+    },
+    EventSig {
+        name: "StatusTextChange",
+        params: "ByVal Text As String",
+    },
+    EventSig {
+        name: "TitleChange",
+        params: "ByVal Text As String",
+    },
+    EventSig {
+        name: "CommandStateChange",
+        params: "ByVal Command As Long, ByVal Enable As Boolean",
+    },
+    EventSig {
+        name: "NewWindow2",
+        params: "ppDisp As Object, Cancel As Boolean",
+    },
+    EventSig {
+        name: "NavigateError",
+        params: "ByVal pDisp As Object, URL As Variant, Frame As Variant, StatusCode As Variant, Cancel As Boolean",
+    },
+    EventSig { name: "GotFocus", params: "" },
+    EventSig { name: "LostFocus", params: "" },
+];
+
 const FLEXGRID_EVENTS: &[EventSig] = &[
     EventSig { name: "Click", params: "" },
     EventSig { name: "DblClick", params: "" },
@@ -302,6 +345,7 @@ pub fn events_for_control(control_type: &str) -> &'static [EventSig] {
         "vb.menu" => MENU_EVENTS,
         "inetctlsobjects.inet" | "inet" => INET_EVENTS,
         "mswinsocklib.winsock" | "winsock" => WINSOCK_EVENTS,
+        "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => WEBBROWSER_EVENTS,
         "msflexgridlib.msflexgrid" | "msflexgrid" => FLEXGRID_EVENTS,
         "msdatagridlib.datagrid" | "datagrid" => DATAGRID_EVENTS,
         "mscomctllib.listview" | "listview" => LISTVIEW_EVENTS,
@@ -324,6 +368,7 @@ pub fn default_event_for_control(control_type: &str) -> &'static str {
         "vb.timer" => "Timer",
         "inetctlsobjects.inet" | "inet" => "StateChanged",
         "mswinsocklib.winsock" | "winsock" => "DataArrival",
+        "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => "DocumentComplete",
         "mscomctllib.listview" | "listview" => "ItemClick",
         "mscomctllib.treeview" | "treeview" => "NodeClick",
         "mscomctllib.statusbar" | "statusbar" => "PanelClick",

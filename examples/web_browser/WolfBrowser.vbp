@@ -1,0 +1,9 @@
+Type=Exe
+Form=frmBrowser.frm
+Startup="frmBrowser"
+ExeName32="WolfBrowser.exe"
+Name="WolfBrowser"
+Title="Wolf Basic Internet Browser"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

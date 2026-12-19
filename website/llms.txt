@@ -7,16 +7,16 @@
 - Discord Community: https://discord.gg/afhaqhJ9kE
 - Latest Release: https://github.com/intelligentwolf/wolfbasic/releases/latest (v0.4.0)
 - IntelligentWolf AI Business Platform: https://intelligentwolf.com
-- Development Portal: https://wolf.uk.com
+- Engineering Portal & Commercial VB6-to-Wolf Basic Migration Service: https://wolf.uk.com
 - Address: IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
 
 ## Site Map & Documentation Pages
 
-- [Home](https://wolfbasic.com/): Product overview & interactive Studio preview
+- [Home](https://wolfbasic.com/): Product overview, interactive Studio preview & commercial VB6 migration service
 - [Download & Linux Repositories](https://wolfbasic.com/download/): Windows Setup.exe, macOS .dmg, signed APT/DNF/Zypper/Pacman Linux repositories
-- [Features & Data Binding](https://wolfbasic.com/features/): Form Designer, OOP/WithEvents, SQLite/MariaDB/REST/JSON/CSV data binding, controls
+- [Features, WebBrowser & Wolf.* Suite](https://wolfbasic.com/features/): Form Designer, OOP/WithEvents, `WebBrowser`, 18 `Wolf.*` enterprise components, SQLite/MariaDB/REST/JSON/CSV data binding
 - [Windowless Console Apps & CLI](https://wolfbasic.com/console-apps/): `Type=Console`, `Console.*` API, hidden `frmConsole` hosts, `wb` CLI reference
-- [Example Projects](https://wolfbasic.com/examples/): 11 runnable sample `.vbp` applications
+- [Example Projects](https://wolfbasic.com/examples/): 13 runnable sample `.vbp` applications
 - [Split License & FAQ](https://wolfbasic.com/license/): Commercial licensing breakdown and technical FAQ
 - [Site Map](https://wolfbasic.com/sitemap/): Complete HTML directory of all pages, downloads, Linux repos, and examples
 
@@ -26,7 +26,10 @@
 - **VB6-Compatible Language & OOP**: Parses UTF-8 and CP1252 `.vbp`, `.frm`, `.bas`, and `.cls` files; supports standard modules, classes with `Property Get/Let/Set`, `Class_Initialize`/`Class_Terminate`, `Event`/`RaiseEvent`, multicast `WithEvents`, control arrays, error handling (`On Error`), and classic file I/O.
 - **Windowless Console Applications (`Type=Console`)**: Start cleanly in `Sub Main()` without opening any window; use `Console.WriteLine`, `Console.Write`, `Console.WriteError`, `Console.ReadLine`, `Console.ArgCount`, `Console.Arg(i)`, `Console.Env(name)`, `Environ$`, `Command$`, `Console.ExitCode`, and `Console.Quit`. Includes an optional hidden `frmConsole` form (`Visible = False`) for `VB.Timer`, `VB.Data`, `Inet`, and `Winsock` background loops.
 - **Two-Way Data Binding**: `VB.Data` / `Adodc` control and `Recordset` API supporting bundled SQLite, MariaDB/MySQL (pure-Rust `rustls`), HTTP/JSON REST APIs, and local JSON / CSV files.
+- **WebBrowser Internet Control (`SHDocVwCtl.WebBrowser`)**: Pure-Rust HTTPS/TLS 1.3 internet navigation (`http://`, `https://`, `file://`, `data:`, `about:wolfbasic`), HTML5 semantic/table/form rendering, inline async image decoding, session history (`GoBack`/`GoForward`), `Document` DOM (`Title`, `Body`, `Links`, `Images`, `GetElementById`, `Open`/`Write`/`Close`), and `BeforeNavigate2` (`Cancel`), `DocumentComplete`, `ProgressChange`, `TitleChange`, `CommandStateChange`, and `NavigateError` events.
+- **Wolf.* Native Enterprise Component Suite**: 18 pure-Rust enterprise classes supporting both early binding (`Dim http As New WolfHttp` / `Dim c As New Wolf.Crypt`) and late binding (`CreateObject("Wolf.Http")`): `WolfGlobal`, `WolfHttp`, `WolfHttpRequest`, `WolfHttpResponse`, `WolfJsonObject`, `WolfJsonArray`, `WolfCrypt` (AES-128/192/256 CBC/ECB, SHA-256/384/512/1, MD5, HMAC, CSPRNG, Base64/Hex), `WolfJwt` (HS256/384/512), `WolfZip`, `WolfZipEntry`, `WolfGzip`, `WolfFtp` (FTP & Explicit/Implicit FTPS TLS), `WolfMailMan`, `WolfEmail` (SMTP/SMTPS/STARTTLS + RFC 5322 MIME attachments), `WolfXml`, `WolfCsv`, `WolfStringBuilder`, and `WolfBinData`.
 - **Standalone Native Executables**: `wb build` and **File -> Make Executable** append compiled bytecode bundles onto `wb-stub` for zero-dependency single-binary distribution on Windows, macOS, and Linux.
+- **Commercial VB6-to-Wolf Basic Migration Service**: IntelligentWolf Ltd converts legacy VB6 projects and ActiveX/COM suites to native cross-platform Wolf Basic applications as a managed commercial engineering service via https://wolf.uk.com.
 
 ## Split License (Commercial-Friendly Output)
 
@@ -59,6 +62,8 @@
 - [Data Binding Demo](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/data_binding_demo/DataDemo.vbp): SQLite CRUD & bound controls
 - [WolfPad Text Editor](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/notepad_editor/WolfPad.vbp): Multi-line editor & file I/O
 - [Unit Converter](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/unit_converter/UnitConverter.vbp): Multi-category converter
+- [WolfBrowser Internet Browser](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/web_browser/WolfBrowser.vbp): `SHDocVwCtl.WebBrowser` internet browser, `BeforeNavigate2` filter & DOM inspector
+- [Wolf.* Enterprise Suite Demo](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/wolfkit_demo/WolfKitDemo.vbp): `WolfJsonObject`, `Wolf.Crypt` AES-256/SHA-256, `Wolf.Jwt`, `WolfCsv` & `WolfXml`
 - [Console Hello](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_hello/ConsoleHello.vbp): Windowless greeting CLI
 - [Console Log Analyzer](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_log_analyzer/LogAnalyzer.vbp): File parser with stderr & exit codes
 - [Console Task Manager](https://github.com/intelligentwolf/wolfbasic/blob/main/examples/console_task_cli/TaskCli.vbp): CLI subcommands & interactive REPL

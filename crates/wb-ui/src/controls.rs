@@ -1,6 +1,10 @@
 use crate::icons::{ToolKind, paint_tool_icon};
 use crate::theme::{WolfTheme, ole_color_to_color32};
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use std::collections::HashMap;
+use wb_runtime::browser::{
+    DocBlock, FormFieldKind, ImageSlot, InlineSpan, WebBrowserState,
+};
 use wb_runtime::forms::{DrawCommand, RuntimeControl, RuntimeForm};
 use wb_runtime::Variant;
 use wb_syntax::twips_to_px;
@@ -201,6 +205,37 @@ pub enum UiEvent {
     },
     FormResize {
         form: String,
+    },
+    BrowserNavigate {
+        form: String,
+        control_id: usize,
+        url: String,
+    },
+    BrowserBack {
+        form: String,
+        control_id: usize,
+    },
+    BrowserForward {
+        form: String,
+        control_id: usize,
+    },
+    BrowserRefresh {
+        form: String,
+        control_id: usize,
+    },
+    BrowserStop {
+        form: String,
+        control_id: usize,
+    },
+    BrowserHome {
+        form: String,
+        control_id: usize,
+    },
+    BrowserSubmitForm {
+        form: String,
+        control_id: usize,
+        form_idx: usize,
+        submit_field_idx: Option<usize>,
     },
 }
 
@@ -876,6 +911,9 @@ pub fn render_control(
                     });
                 }
             }
+        }
+        "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => {
+            render_webbrowser_design_preview(ui, ctrl, rect, font, fg, theme);
         }
         _ => {
             ui.painter()
@@ -1933,5 +1971,888 @@ fn render_data_control(
                 });
             }
         }
+    }
+}
+
+fn render_webbrowser_design_preview(
+    ui: &mut Ui,
+    ctrl: &RuntimeControl,
+    rect: Rect,
+    font: FontId,
+    fg: Color32,
+    theme: &WolfTheme,
+) {
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(3), theme.elevated_bg);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, theme.control_border),
+        StrokeKind::Inside,
+    );
+
+    let show_bar = ctrl.get_bool("addressbar", true) || ctrl.get_bool("toolbar", true);
+    let show_status = ctrl.get_bool("statusbar", true);
+    let bar_h = if show_bar && rect.height() > 56.0 {
+        26.0
+    } else {
+        0.0
+    };
+    let status_h = if show_status && rect.height() > 72.0 {
+        20.0
+    } else {
+        0.0
+    };
+
+    let raw_url = ctrl.get_str("url");
+    let display_url = if raw_url.trim().is_empty() {
+        let loc = ctrl.get_str("locationurl");
+        if loc.trim().is_empty() {
+            "about:blank".to_string()
+        } else {
+            loc
+        }
+    } else {
+        raw_url
+    };
+
+    if bar_h > 0.0 {
+        let bar_rect = Rect::from_min_size(rect.left_top(), Vec2::new(rect.width(), bar_h));
+        ui.painter()
+            .rect_filled(bar_rect, CornerRadius::same(2), theme.control_face);
+        ui.painter().line_segment(
+            [
+                Pos2::new(bar_rect.left(), bar_rect.bottom()),
+                Pos2::new(bar_rect.right(), bar_rect.bottom()),
+            ],
+            Stroke::new(1.0, theme.border),
+        );
+        ui.painter().text(
+            Pos2::new(bar_rect.left() + 8.0, bar_rect.center().y),
+            Align2::LEFT_CENTER,
+            "<  >  @",
+            FontId::monospace(11.0),
+            theme.text_secondary,
+        );
+        let url_box = Rect::from_min_max(
+            Pos2::new((bar_rect.left() + 58.0).min(bar_rect.right() - 4.0), bar_rect.top() + 3.0),
+            Pos2::new(bar_rect.right() - 6.0, bar_rect.bottom() - 3.0),
+        );
+        if url_box.width() > 24.0 {
+            ui.painter()
+                .rect_filled(url_box, CornerRadius::same(2), theme.recessed_bg);
+            ui.painter().rect_stroke(
+                url_box,
+                CornerRadius::same(2),
+                Stroke::new(0.8, theme.control_border),
+                StrokeKind::Inside,
+            );
+            let clipped = ui.painter().with_clip_rect(url_box.shrink(2.0));
+            clipped.text(
+                Pos2::new(url_box.left() + 6.0, url_box.center().y),
+                Align2::LEFT_CENTER,
+                &display_url,
+                FontId::proportional(11.5),
+                fg,
+            );
+        }
+    }
+
+    if status_h > 0.0 {
+        let st_rect = Rect::from_min_size(
+            Pos2::new(rect.left(), rect.bottom() - status_h),
+            Vec2::new(rect.width(), status_h),
+        );
+        ui.painter()
+            .rect_filled(st_rect, CornerRadius::same(2), theme.recessed_bg);
+        ui.painter().line_segment(
+            [
+                Pos2::new(st_rect.left(), st_rect.top()),
+                Pos2::new(st_rect.right(), st_rect.top()),
+            ],
+            Stroke::new(0.8, theme.border),
+        );
+        ui.painter().text(
+            Pos2::new(st_rect.left() + 8.0, st_rect.center().y),
+            Align2::LEFT_CENTER,
+            "WebBrowser Ready",
+            FontId::proportional(10.5),
+            theme.text_secondary,
+        );
+    }
+
+    let body_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + 4.0, rect.top() + bar_h + 4.0),
+        Pos2::new(rect.right() - 4.0, rect.bottom() - status_h - 4.0),
+    );
+    if body_rect.height() > 28.0 && body_rect.width() > 40.0 {
+        let icon_rect = Rect::from_center_size(
+            Pos2::new(body_rect.center().x, body_rect.center().y - 12.0),
+            Vec2::splat(26.0),
+        );
+        paint_tool_icon(
+            ui.painter(),
+            icon_rect,
+            ToolKind::WebBrowser,
+            theme.text_secondary,
+            theme.brand_accent,
+        );
+        let clipped = ui.painter().with_clip_rect(body_rect);
+        clipped.text(
+            Pos2::new(body_rect.center().x, body_rect.center().y + 12.0),
+            Align2::CENTER_CENTER,
+            format!("{} ({display_url})", ctrl.name),
+            font,
+            theme.text_secondary,
+        );
+    }
+}
+
+/// Interactive runtime renderer for `SHDocVwCtl.WebBrowser` / `WebBrowser`.
+#[allow(clippy::too_many_arguments)]
+pub fn render_webbrowser_runtime(
+    ui: &mut Ui,
+    form_name: &str,
+    ctrl: &mut RuntimeControl,
+    wb: &mut WebBrowserState,
+    textures: &mut HashMap<String, egui::TextureHandle>,
+    rect: Rect,
+    theme: &WolfTheme,
+    events: &mut Vec<UiEvent>,
+) {
+    if !ctrl.get_bool("visible", true) {
+        return;
+    }
+    let enabled = ctrl.get_bool("enabled", true);
+
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(3), theme.elevated_bg);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, theme.control_border),
+        StrokeKind::Inside,
+    );
+
+    let show_toolbar = ctrl.get_bool("addressbar", true) || ctrl.get_bool("toolbar", true);
+    let show_status = ctrl.get_bool("statusbar", true);
+    let bar_h = if show_toolbar && rect.height() > 64.0 {
+        30.0
+    } else {
+        0.0
+    };
+    let status_h = if show_status && rect.height() > 80.0 {
+        22.0
+    } else {
+        0.0
+    };
+
+    // 1. Optional Navigation & Address Bar
+    if bar_h > 0.0 {
+        let bar_rect = Rect::from_min_size(
+            Pos2::new(rect.left() + 1.0, rect.top() + 1.0),
+            Vec2::new((rect.width() - 2.0).max(20.0), bar_h),
+        );
+        ui.painter()
+            .rect_filled(bar_rect, CornerRadius::same(2), theme.control_face);
+        ui.painter().line_segment(
+            [
+                Pos2::new(bar_rect.left(), bar_rect.bottom()),
+                Pos2::new(bar_rect.right(), bar_rect.bottom()),
+            ],
+            Stroke::new(1.0, theme.border),
+        );
+
+        let inner_bar = bar_rect.shrink2(Vec2::new(6.0, 3.0));
+        let mut bar_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner_bar)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        bar_ui.set_clip_rect(inner_bar);
+        if !enabled {
+            bar_ui.disable();
+        }
+
+        if bar_ui
+            .add_enabled(enabled && wb.can_go_back(), egui::Button::new("◀"))
+            .on_hover_text("Back")
+            .clicked()
+        {
+            events.push(UiEvent::BrowserBack {
+                form: form_name.to_string(),
+                control_id: ctrl.id,
+            });
+        }
+        if bar_ui
+            .add_enabled(enabled && wb.can_go_forward(), egui::Button::new("▶"))
+            .on_hover_text("Forward")
+            .clicked()
+        {
+            events.push(UiEvent::BrowserForward {
+                form: form_name.to_string(),
+                control_id: ctrl.id,
+            });
+        }
+        if wb.busy {
+            if bar_ui.button("✕").on_hover_text("Stop loading").clicked() {
+                events.push(UiEvent::BrowserStop {
+                    form: form_name.to_string(),
+                    control_id: ctrl.id,
+                });
+            }
+        } else if bar_ui.button("↻").on_hover_text("Refresh page").clicked() {
+            events.push(UiEvent::BrowserRefresh {
+                form: form_name.to_string(),
+                control_id: ctrl.id,
+            });
+        }
+        if bar_ui.button("⌂").on_hover_text("Home").clicked() {
+            events.push(UiEvent::BrowserHome {
+                form: form_name.to_string(),
+                control_id: ctrl.id,
+            });
+        }
+
+        if ctrl.get_bool("addressbar", true) {
+            let go_reserve = 42.0;
+            let addr_w = (bar_ui.available_width() - go_reserve).max(40.0);
+            let addr_resp = bar_ui.add_sized(
+                [addr_w, inner_bar.height() - 2.0],
+                egui::TextEdit::singleline(&mut wb.address_input)
+                    .hint_text("https://wolfbasic.com/ or about:wolfbasic"),
+            );
+            let enter_pressed = addr_resp.lost_focus()
+                && bar_ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let go_clicked = bar_ui.button("Go").clicked();
+            if (enter_pressed || go_clicked) && !wb.address_input.trim().is_empty() {
+                events.push(UiEvent::BrowserNavigate {
+                    form: form_name.to_string(),
+                    control_id: ctrl.id,
+                    url: wb.address_input.trim().to_string(),
+                });
+            }
+        }
+    }
+
+    // 2. Loading accent progress strip
+    let progress_h = if wb.busy { 3.0 } else { 0.0 };
+    if wb.busy {
+        let track = Rect::from_min_size(
+            Pos2::new(rect.left() + 1.0, rect.top() + 1.0 + bar_h),
+            Vec2::new((rect.width() - 2.0).max(4.0), progress_h),
+        );
+        ui.painter()
+            .rect_filled(track, CornerRadius::ZERO, theme.recessed_bg);
+        let frac = if wb.progress_max > 0 {
+            (wb.progress as f32 / wb.progress_max as f32).clamp(0.08, 1.0)
+        } else {
+            0.35
+        };
+        let fill = Rect::from_min_size(
+            track.left_top(),
+            Vec2::new(track.width() * frac, track.height()),
+        );
+        ui.painter()
+            .rect_filled(fill, CornerRadius::ZERO, theme.brand_accent);
+    }
+
+    // 3. Bottom Status Bar
+    if status_h > 0.0 {
+        let st_rect = Rect::from_min_size(
+            Pos2::new(rect.left() + 1.0, rect.bottom() - 1.0 - status_h),
+            Vec2::new((rect.width() - 2.0).max(20.0), status_h),
+        );
+        ui.painter()
+            .rect_filled(st_rect, CornerRadius::same(2), theme.recessed_bg);
+        ui.painter().line_segment(
+            [
+                Pos2::new(st_rect.left(), st_rect.top()),
+                Pos2::new(st_rect.right(), st_rect.top()),
+            ],
+            Stroke::new(0.8, theme.border),
+        );
+        let badge = if wb.offline {
+            "Offline".to_string()
+        } else if wb.busy {
+            "Loading…".to_string()
+        } else if wb.status_code > 0 {
+            format!("HTTP {}", wb.status_code)
+        } else {
+            String::new()
+        };
+        let clipped = ui.painter().with_clip_rect(st_rect.shrink(2.0));
+        clipped.text(
+            Pos2::new(st_rect.left() + 8.0, st_rect.center().y),
+            Align2::LEFT_CENTER,
+            &wb.status_text,
+            FontId::proportional(11.0),
+            theme.text_secondary,
+        );
+        if !badge.is_empty() && st_rect.width() > 140.0 {
+            clipped.text(
+                Pos2::new(st_rect.right() - 8.0, st_rect.center().y),
+                Align2::RIGHT_CENTER,
+                badge,
+                FontId::monospace(10.5),
+                theme.text_secondary,
+            );
+        }
+    }
+
+    // 4. Scrollable HTML5 Document Viewport
+    let viewport_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + 2.0, rect.top() + 1.0 + bar_h + progress_h),
+        Pos2::new(rect.right() - 2.0, rect.bottom() - 1.0 - status_h),
+    );
+    if viewport_rect.width() < 16.0 || viewport_rect.height() < 16.0 {
+        return;
+    }
+
+    let mut vp_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(viewport_rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    vp_ui.set_clip_rect(viewport_rect);
+    if !enabled {
+        vp_ui.disable();
+    }
+
+    let mut scroll = egui::ScrollArea::vertical()
+        .id_salt(("wb_doc_scroll", form_name, ctrl.id))
+        .auto_shrink([false, false]);
+    if wb.scroll_to_top {
+        scroll = scroll.vertical_scroll_offset(0.0);
+        wb.scroll_to_top = false;
+    }
+
+    let blocks = wb.document.blocks.clone();
+    let max_content_w = (viewport_rect.width() - 24.0).max(60.0);
+
+    scroll.show(&mut vp_ui, |ui| {
+        egui::Frame::new().inner_margin(10.0).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 8.0);
+
+            if let Some(err_msg) = wb.error_message.clone() {
+                egui::Frame::new()
+                    .fill(theme.recessed_bg)
+                    .stroke(Stroke::new(1.2, theme.danger))
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(12.0)
+                    .show(ui, |ui| {
+                        ui.colored_label(
+                            theme.danger,
+                            egui::RichText::new("Could not load page").strong().size(15.0),
+                        );
+                        ui.label(
+                            egui::RichText::new(&wb.address_input)
+                                .monospace()
+                                .size(12.0)
+                                .color(theme.text_secondary),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(&err_msg)
+                                .size(13.0)
+                                .color(theme.text_primary),
+                        );
+                        ui.add_space(6.0);
+                        if ui.button("Retry").clicked() {
+                            let retry_url = if wb.address_input.trim().is_empty() {
+                                wb.location_url.clone()
+                            } else {
+                                wb.address_input.trim().to_string()
+                            };
+                            events.push(UiEvent::BrowserNavigate {
+                                form: form_name.to_string(),
+                                control_id: ctrl.id,
+                                url: retry_url,
+                            });
+                        }
+                    });
+                ui.add_space(6.0);
+            }
+
+            for (bidx, block) in blocks.iter().enumerate() {
+                match block {
+                    DocBlock::Heading { level, spans, .. } => {
+                        let sz = match level {
+                            1 => 21.0,
+                            2 => 17.5,
+                            3 => 15.5,
+                            4 => 14.0,
+                            _ => 13.0,
+                        };
+                        ui.add_space(if *level <= 2 { 4.0 } else { 2.0 });
+                        render_inline_spans(
+                            ui,
+                            spans,
+                            sz,
+                            true,
+                            theme,
+                            form_name,
+                            ctrl.id,
+                            &mut wb.status_text,
+                            events,
+                        );
+                        if *level == 1 {
+                            ui.separator();
+                        }
+                    }
+                    DocBlock::Paragraph { spans, .. } => {
+                        render_inline_spans(
+                            ui,
+                            spans,
+                            13.5,
+                            false,
+                            theme,
+                            form_name,
+                            ctrl.id,
+                            &mut wb.status_text,
+                            events,
+                        );
+                    }
+                    DocBlock::ListItem {
+                        depth,
+                        ordered_num,
+                        spans,
+                    } => {
+                        let indent = (*depth as f32 * 16.0).min(80.0);
+                        ui.horizontal_top(|ui| {
+                            if indent > 0.0 {
+                                ui.add_space(indent);
+                            }
+                            let marker = match ordered_num {
+                                Some(n) => format!("{n}."),
+                                None => "•".to_string(),
+                            };
+                            ui.label(
+                                egui::RichText::new(marker)
+                                    .strong()
+                                    .size(13.5)
+                                    .color(theme.brand_accent),
+                            );
+                            ui.vertical(|ui| {
+                                render_inline_spans(
+                                    ui,
+                                    spans,
+                                    13.5,
+                                    false,
+                                    theme,
+                                    form_name,
+                                    ctrl.id,
+                                    &mut wb.status_text,
+                                    events,
+                                );
+                            });
+                        });
+                    }
+                    DocBlock::BlockQuote { spans } => {
+                        egui::Frame::new()
+                            .fill(theme.recessed_bg)
+                            .stroke(Stroke::new(1.0, theme.brand_accent))
+                            .corner_radius(CornerRadius::same(3))
+                            .inner_margin(8.0)
+                            .show(ui, |ui| {
+                                render_inline_spans(
+                                    ui,
+                                    spans,
+                                    13.0,
+                                    false,
+                                    theme,
+                                    form_name,
+                                    ctrl.id,
+                                    &mut wb.status_text,
+                                    events,
+                                );
+                            });
+                    }
+                    DocBlock::CodeBlock { code } => {
+                        egui::Frame::new()
+                            .fill(theme.recessed_bg)
+                            .stroke(Stroke::new(1.0, theme.border))
+                            .corner_radius(CornerRadius::same(3))
+                            .inner_margin(8.0)
+                            .show(ui, |ui| {
+                                egui::ScrollArea::horizontal()
+                                    .id_salt(("wb_pre", form_name, ctrl.id, bidx))
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            egui::RichText::new(code)
+                                                .monospace()
+                                                .size(12.0)
+                                                .color(theme.text_primary),
+                                        );
+                                    });
+                            });
+                    }
+                    DocBlock::HorizontalRule => {
+                        ui.separator();
+                    }
+                    DocBlock::Image {
+                        src,
+                        alt,
+                        link_href,
+                        width_hint,
+                        height_hint,
+                    } => {
+                        match wb.images.get(src) {
+                            Some(ImageSlot::Ready(decoded)) => {
+                                let tex = textures.entry(src.clone()).or_insert_with(|| {
+                                    let cimg = egui::ColorImage::from_rgba_unmultiplied(
+                                        [decoded.width as usize, decoded.height as usize],
+                                        &decoded.rgba,
+                                    );
+                                    ui.ctx().load_texture(
+                                        format!("wb_img_{src}"),
+                                        cimg,
+                                        egui::TextureOptions::LINEAR,
+                                    )
+                                });
+                                let nat_w = width_hint.unwrap_or(decoded.width).max(1) as f32;
+                                let nat_h = height_hint.unwrap_or(decoded.height).max(1) as f32;
+                                let scale = if nat_w > max_content_w {
+                                    max_content_w / nat_w
+                                } else {
+                                    1.0
+                                };
+                                let draw_sz = Vec2::new(nat_w * scale, nat_h * scale);
+                                let sense = if link_href.is_some() {
+                                    Sense::click()
+                                } else {
+                                    Sense::hover()
+                                };
+                                let (img_rect, mut resp) = ui.allocate_exact_size(draw_sz, sense);
+                                ui.painter().image(
+                                    tex.id(),
+                                    img_rect,
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    Color32::WHITE,
+                                );
+                                if !alt.is_empty() {
+                                    resp = resp.on_hover_text(alt);
+                                }
+                                if let Some(href) = link_href {
+                                    if resp.hovered() {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                        wb.status_text = href.clone();
+                                    }
+                                    if resp.clicked() {
+                                        events.push(UiEvent::BrowserNavigate {
+                                            form: form_name.to_string(),
+                                            control_id: ctrl.id,
+                                            url: href.clone(),
+                                        });
+                                    }
+                                }
+                            }
+                            Some(ImageSlot::Pending) => {
+                                let label = if alt.is_empty() {
+                                    "Loading image…".to_string()
+                                } else {
+                                    format!("Loading image: {alt}…")
+                                };
+                                ui.label(
+                                    egui::RichText::new(label)
+                                        .italics()
+                                        .size(12.0)
+                                        .color(theme.text_secondary),
+                                );
+                            }
+                            Some(ImageSlot::Failed) | None => {
+                                if !alt.is_empty() {
+                                    let txt = format!("[Image: {alt}]");
+                                    if let Some(href) = link_href {
+                                        let resp = ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(txt)
+                                                    .underline()
+                                                    .color(theme.brand_accent),
+                                            )
+                                            .sense(Sense::click()),
+                                        );
+                                        if resp.hovered() {
+                                            ui.ctx()
+                                                .set_cursor_icon(egui::CursorIcon::PointingHand);
+                                        }
+                                        if resp.clicked() {
+                                            events.push(UiEvent::BrowserNavigate {
+                                                form: form_name.to_string(),
+                                                control_id: ctrl.id,
+                                                url: href.clone(),
+                                            });
+                                        }
+                                    } else {
+                                        ui.label(
+                                            egui::RichText::new(txt)
+                                                .size(12.0)
+                                                .color(theme.text_secondary),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    DocBlock::Table { headers, rows } => {
+                        egui::Frame::new()
+                            .stroke(Stroke::new(1.0, theme.border))
+                            .corner_radius(CornerRadius::same(2))
+                            .inner_margin(4.0)
+                            .show(ui, |ui| {
+                                egui::Grid::new(("wb_tbl", form_name, ctrl.id, bidx))
+                                    .striped(true)
+                                    .spacing([12.0, 6.0])
+                                    .show(ui, |ui| {
+                                        if !headers.is_empty() {
+                                            for hcell in headers {
+                                                render_inline_spans(
+                                                    ui,
+                                                    hcell,
+                                                    12.5,
+                                                    true,
+                                                    theme,
+                                                    form_name,
+                                                    ctrl.id,
+                                                    &mut wb.status_text,
+                                                    events,
+                                                );
+                                            }
+                                            ui.end_row();
+                                        }
+                                        for row in rows {
+                                            for cell in row {
+                                                render_inline_spans(
+                                                    ui,
+                                                    cell,
+                                                    12.5,
+                                                    false,
+                                                    theme,
+                                                    form_name,
+                                                    ctrl.id,
+                                                    &mut wb.status_text,
+                                                    events,
+                                                );
+                                            }
+                                            ui.end_row();
+                                        }
+                                    });
+                            });
+                    }
+                    DocBlock::FormControl {
+                        form_idx,
+                        field_idx,
+                    } => {
+                        let mut trigger_submit: Option<Option<usize>> = None;
+                        let mut trigger_reset = false;
+                        if let Some(dom_form) = wb.document.forms.get_mut(*form_idx)
+                            && let Some(field) = dom_form.fields.get_mut(*field_idx)
+                            && !field.hidden
+                        {
+                            match &field.kind {
+                                FormFieldKind::TextInput {
+                                    password,
+                                    placeholder,
+                                } => {
+                                    let w = max_content_w.min(280.0);
+                                    let resp = ui.add_sized(
+                                        [w, 24.0],
+                                        egui::TextEdit::singleline(&mut field.value)
+                                            .password(*password)
+                                            .hint_text(placeholder),
+                                    );
+                                    if resp.lost_focus()
+                                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        trigger_submit = Some(None);
+                                    }
+                                }
+                                FormFieldKind::TextArea { rows } => {
+                                    let w = max_content_w.min(360.0);
+                                    ui.add_sized(
+                                        [w, (*rows as f32 * 18.0).clamp(54.0, 180.0)],
+                                        egui::TextEdit::multiline(&mut field.value)
+                                            .desired_rows(*rows),
+                                    );
+                                }
+                                FormFieldKind::Checkbox => {
+                                    let lbl = if field.name.is_empty() {
+                                        field.id.clone()
+                                    } else {
+                                        field.name.clone()
+                                    };
+                                    ui.checkbox(&mut field.checked, lbl);
+                                }
+                                FormFieldKind::Select { options } => {
+                                    let cur_text = options
+                                        .iter()
+                                        .find(|(v, _)| v == &field.value)
+                                        .map(|(_, t)| t.clone())
+                                        .unwrap_or_else(|| field.value.clone());
+                                    egui::ComboBox::from_id_salt((
+                                        "wb_sel",
+                                        form_name,
+                                        ctrl.id,
+                                        *form_idx,
+                                        *field_idx,
+                                    ))
+                                    .selected_text(cur_text)
+                                    .show_ui(ui, |ui| {
+                                        for (opt_val, opt_label) in options {
+                                            ui.selectable_value(
+                                                &mut field.value,
+                                                opt_val.clone(),
+                                                opt_label,
+                                            );
+                                        }
+                                    });
+                                }
+                                FormFieldKind::SubmitButton { label } => {
+                                    if ui.button(label).clicked() {
+                                        trigger_submit = Some(Some(*field_idx));
+                                    }
+                                }
+                                FormFieldKind::ResetButton { label } => {
+                                    if ui.button(label).clicked() {
+                                        trigger_reset = true;
+                                    }
+                                }
+                            }
+                        }
+                        if trigger_reset {
+                            wb.reset_form(*form_idx);
+                        }
+                        if let Some(sub_idx) = trigger_submit {
+                            events.push(UiEvent::BrowserSubmitForm {
+                                form: form_name.to_string(),
+                                control_id: ctrl.id,
+                                form_idx: *form_idx,
+                                submit_field_idx: sub_idx,
+                            });
+                        }
+                    }
+                }
+            }
+        });
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_inline_spans(
+    ui: &mut Ui,
+    spans: &[InlineSpan],
+    base_size: f32,
+    force_bold: bool,
+    theme: &WolfTheme,
+    form_name: &str,
+    control_id: usize,
+    status_text: &mut String,
+    events: &mut Vec<UiEvent>,
+) {
+    if spans.is_empty() {
+        return;
+    }
+    let has_links = spans.iter().any(|s| s.style.link_href.is_some());
+    if !has_links {
+        let mut job = egui::text::LayoutJob::default();
+        for sp in spans {
+            job.append(&sp.text, 0.0, span_to_text_format(sp, base_size, force_bold, theme));
+        }
+        ui.label(job);
+        return;
+    }
+
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for sp in spans {
+            let mut rt = egui::RichText::new(&sp.text);
+            let sz = if sp.style.small {
+                (base_size - 2.0).max(10.0)
+            } else {
+                base_size
+            };
+            rt = rt.size(sz);
+            if sp.style.code {
+                rt = rt.monospace().background_color(theme.recessed_bg);
+            }
+            if force_bold || sp.style.bold {
+                rt = rt.strong();
+            }
+            if sp.style.italic {
+                rt = rt.italics();
+            }
+            if sp.style.strikethrough {
+                rt = rt.strikethrough();
+            }
+            if let Some(href) = &sp.style.link_href {
+                rt = rt.underline().color(theme.brand_accent);
+                let resp = ui.add(egui::Label::new(rt).sense(Sense::click()));
+                if resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    *status_text = href.clone();
+                }
+                if resp.clicked() {
+                    events.push(UiEvent::BrowserNavigate {
+                        form: form_name.to_string(),
+                        control_id,
+                        url: href.clone(),
+                    });
+                }
+                let _ = resp.on_hover_text(href);
+            } else {
+                if sp.style.underline {
+                    rt = rt.underline();
+                }
+                rt = rt.color(theme.text_primary);
+                ui.label(rt);
+            }
+        }
+    });
+}
+
+fn span_to_text_format(
+    sp: &InlineSpan,
+    base_size: f32,
+    force_bold: bool,
+    theme: &WolfTheme,
+) -> egui::TextFormat {
+    let mut sz = if sp.style.small {
+        (base_size - 2.0).max(10.0)
+    } else {
+        base_size
+    };
+    if force_bold || sp.style.bold {
+        sz += 0.4;
+    }
+    let font_id = if sp.style.code {
+        FontId::monospace((sz - 0.5).max(10.0))
+    } else {
+        FontId::proportional(sz)
+    };
+    let color = if sp.style.link_href.is_some() {
+        theme.brand_accent
+    } else {
+        theme.text_primary
+    };
+    egui::TextFormat {
+        font_id,
+        color,
+        background: if sp.style.code {
+            theme.recessed_bg
+        } else {
+            Color32::TRANSPARENT
+        },
+        italics: sp.style.italic,
+        underline: if sp.style.underline || sp.style.link_href.is_some() {
+            Stroke::new(1.0, color)
+        } else {
+            Stroke::NONE
+        },
+        strikethrough: if sp.style.strikethrough {
+            Stroke::new(1.0, color)
+        } else {
+            Stroke::NONE
+        },
+        ..Default::default()
     }
 }

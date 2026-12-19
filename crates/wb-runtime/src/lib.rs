@@ -1,3 +1,4 @@
+pub mod browser;
 pub mod bundle_io;
 pub mod data;
 pub mod error;
@@ -6,6 +7,7 @@ pub mod net;
 pub mod stdlib;
 pub mod value;
 pub mod vm;
+pub mod wolfkit;
 
 pub use error::RuntimeError;
 pub use forms::{DrawCommand, RuntimeControl, RuntimeForm};
@@ -1863,5 +1865,266 @@ End Sub
         let mut h_env = HeadlessHost::new();
         vm_env.start(&mut h_env).unwrap();
         assert_eq!(h_env.console_output, vec!["PATH_NONEMPTY=True", "MISSING=True"]);
+    }
+
+    #[test]
+    fn webbrowser_dom_events_history_and_example_end_to_end() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let browser_vbp = manifest_dir.join("../../examples/web_browser/WolfBrowser.vbp");
+        let bundle = wb_compiler::compile_vbp_file(&browser_vbp).unwrap();
+        assert!(!bundle.is_console);
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        // Design-time URL = "about:wolfbasic" loaded automatically on Form_Load
+        let form = vm.form("frmBrowser").unwrap();
+        let wb_cid = form
+            .controls
+            .iter()
+            .find(|c| c.name == "wbMain")
+            .unwrap()
+            .id;
+        let lbl_idx = form.find_control_idx("lblDomInfo", None).unwrap();
+        assert!(
+            form.controls[lbl_idx]
+                .get_str("caption")
+                .contains("Wolf Basic WebBrowser"),
+            "initial caption was: {}",
+            form.controls[lbl_idx].get_str("caption")
+        );
+
+        // Clicking DOM Sandbox writes custom HTML via Document.Open / Write / Close
+        vm.fire_control_event("frmBrowser", "cmdDomDemo", None, "Click", Vec::new(), &mut host)
+            .unwrap();
+        let imm_hdr = compile_immediate_expr(
+            "frmBrowser.wbMain.Document.GetElementById(\"hdrMain\").InnerText & \"|\" & CStr(frmBrowser.wbMain.Document.Links.Length)",
+        )
+        .unwrap();
+        assert_eq!(
+            vm.eval_immediate(&imm_hdr, &mut host).unwrap().to_vb_string(),
+            "Live VB6 HTML DOM|2"
+        );
+
+        // BeforeNavigate2 Cancel = True blocks *.blocked.test without changing LocationURL
+        let prev_url = vm
+            .browser_state("frmBrowser", wb_cid)
+            .unwrap()
+            .location_url
+            .clone();
+        let allowed = vm
+            .browser_navigate(
+                "frmBrowser",
+                wb_cid,
+                crate::browser::NavigationRequest {
+                    url: "https://ads.blocked.test/popup".to_string(),
+                    flags: 0,
+                    target_frame: String::new(),
+                    post_data: None,
+                    headers: String::new(),
+                    record_history: true,
+                },
+                &mut host,
+            )
+            .unwrap();
+        assert!(!allowed);
+        assert_eq!(
+            vm.browser_state("frmBrowser", wb_cid).unwrap().location_url,
+            prev_url
+        );
+        assert!(
+            vm.form("frmBrowser").unwrap().controls[lbl_idx]
+                .get_str("caption")
+                .contains("Blocked by BeforeNavigate2")
+        );
+
+        // Navigate across data: HTML pages and verify GoBack / GoForward history & For Each Links
+        let hist_frm = r#"
+VERSION 5.00
+Begin VB.Form frmHist
+   Caption         =   "Hist"
+   Begin SHDocVwCtl.WebBrowser wb1
+      Height          =   3000
+      Left            =   0
+      Top             =   0
+      Width           =   4000
+   End
+End
+Attribute VB_Name = "frmHist"
+Option Explicit
+
+Public BackEnabled As Boolean
+Public ForwardEnabled As Boolean
+Public LinkDump As String
+
+Private Sub wb1_CommandStateChange(ByVal Command As Long, ByVal Enable As Boolean)
+    If Command = CSC_NAVIGATEBACK Then BackEnabled = Enable
+    If Command = CSC_NAVIGATEFORWARD Then ForwardEnabled = Enable
+End Sub
+
+Public Sub RunTest()
+    wb1.Navigate "data:text/html,<html><head><title>PageOne</title></head><body><a href=""https://wolfbasic.com/one"">One</a></body></html>"
+    wb1.Navigate "data:text/html,<html><head><title>PageTwo</title></head><body><a href=""https://wolfbasic.com/a"">A</a><a href=""https://wolfbasic.com/b"">B</a></body></html>"
+    Dim lnk As Variant
+    LinkDump = ""
+    For Each lnk In wb1.Document.Links
+        LinkDump = LinkDump & lnk.InnerText & "=" & lnk.Href & ";"
+    Next lnk
+    Debug.Print wb1.LocationName & "|" & CStr(BackEnabled) & "|" & CStr(ForwardEnabled)
+    wb1.GoBack
+    Debug.Print wb1.LocationName & "|" & CStr(wb1.CanGoBack) & "|" & CStr(wb1.CanGoForward)
+    wb1.GoForward
+    Debug.Print wb1.LocationName & "|" & CStr(wb1.ReadyState = READYSTATE_COMPLETE)
+    Debug.Print LinkDump
+End Sub
+"#;
+        let fdef: FormDef = parse_frm(hist_frm.as_bytes(), "frmHist.frm").unwrap();
+        let hbundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmHist".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmHist.frm".to_string(), fdef)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+        let mut hvm = Vm::new(hbundle);
+        let mut hhost = HeadlessHost::new();
+        hvm.start(&mut hhost).unwrap();
+        let run_call = compile_immediate_expr("frmHist.RunTest()").unwrap();
+        let _ = hvm.eval_immediate(&run_call, &mut hhost);
+        assert_eq!(
+            hhost.debug_output,
+            vec![
+                "PageTwo|True|False",
+                "PageOne|False|True",
+                "PageTwo|True",
+                "A=https://wolfbasic.com/a;B=https://wolfbasic.com/b;",
+            ]
+        );
+    }
+
+    #[test]
+    fn wolfkit_enterprise_components_and_example_end_to_end() {
+        // 1. Run examples/wolfkit_demo/WolfKitDemo.vbp end-to-end
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let demo_vbp = manifest_dir.join("../../examples/wolfkit_demo/WolfKitDemo.vbp");
+        let demo_bundle = wb_compiler::compile_vbp_file(&demo_vbp).unwrap();
+        assert!(demo_bundle.is_console);
+        let mut dvm = Vm::new(demo_bundle);
+        let mut dhost = HeadlessHost::new();
+        dvm.start(&mut dhost).unwrap();
+        assert!(
+            dhost
+                .console_output
+                .iter()
+                .any(|l| l == "AES-256 RoundTrip OK: True"),
+            "output: {:?}",
+            dhost.console_output
+        );
+        assert!(
+            dhost.console_output.iter().any(|l| l
+                == "SHA-256('abc'): BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"),
+            "output: {:?}",
+            dhost.console_output
+        );
+        assert!(
+            dhost
+                .console_output
+                .iter()
+                .any(|l| l == "JWT Verified: True")
+        );
+        assert!(
+            dhost
+                .console_output
+                .iter()
+                .any(|l| l == "XML Vendor: IntelligentWolf Ltd | CSV Rows: 1")
+        );
+
+        // 2. Exercise Zip, Gzip, BinData, StringBuilder (self-append & coercion), Email MIME, Global, TypeOf
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "wb_wolfkit_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let zip_path = tmp_dir.join("bundle.zip").display().to_string();
+        let out_dir = tmp_dir.join("unzipped").display().to_string();
+
+        let suite_code = format!(
+            r#"
+Option Explicit
+Private gSb As New WolfStringBuilder
+
+Public Sub Main()
+    Dim glob As Object
+    Set glob = CreateObject("Wolf.Global")
+    Debug.Print "UNLOCK=" & CStr(glob.UnlockComponent("ANY")) & ":" & CStr(glob.UnlockStatus)
+
+    gSb.Append "Wolf"
+    gSb.AppendSb gSb
+    Debug.Print "SB=" & gSb & "|LEN=" & CStr(gSb.Length) & "|TYPE=" & TypeName(gSb)
+    Debug.Print "TYPEOF=" & CStr(TypeOf gSb Is WolfStringBuilder) & "," & CStr(TypeOf gSb Is Wolf.StringBuilder)
+
+    Dim gz As Object
+    Set gz = CreateObject("Wolf.Gzip")
+    Dim compressed As String
+    compressed = gz.CompressStringENC("Wolf Basic Pure Rust Runtime!", "utf-8", "base64")
+    Debug.Print "GZ=" & gz.UncompressStringENC(compressed, "utf-8", "base64")
+
+    Dim z As New Wolf.Zip
+    z.NewZip "{zip_path}"
+    z.AppendString "docs/readme.txt", "Hello from WolfZip!"
+    z.AppendString "../evil/traversal.txt", "Sanitized!"
+    Debug.Print "ZIP_WRITE=" & CStr(z.WriteZipAndClose())
+
+    Dim zr As Object
+    Set zr = CreateObject("Wolf.Zip")
+    Debug.Print "ZIP_OPEN=" & CStr(zr.OpenZip("{zip_path}")) & "|N=" & CStr(zr.NumEntries)
+    Dim entry As Object
+    Set entry = zr.GetEntryByName("docs/readme.txt")
+    Debug.Print "ENTRY=" & entry.UnzipToString(0, "utf-8")
+    Debug.Print "UNZIP_CNT=" & CStr(zr.Unzip("{out_dir}"))
+
+    Dim em As New WolfEmail
+    em.From = "Wolf Basic <noreply@wolfbasic.com>"
+    em.AddTo "Developer", "dev@wolf.uk.com"
+    em.Subject = "Migration Complete"
+    em.Body = "Your legacy VB6 suite now runs natively."
+    em.AddStringAttachment "report.txt", "0 warnings"
+    Dim mime As String
+    mime = em.GetMime()
+    Debug.Print "MIME_OK=" & CStr(InStr(1, mime, "Subject: Migration Complete") > 0 And InStr(1, mime, "report.txt") > 0)
+End Sub
+"#
+        );
+
+        let bundle = compile_test_bas(&suite_code);
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        // Confirm ZipSlip path "../evil/traversal.txt" was sanitized inside `out_dir/evil/traversal.txt`
+        assert!(tmp_dir.join("unzipped/docs/readme.txt").is_file());
+        assert!(tmp_dir.join("unzipped/evil/traversal.txt").is_file());
+        assert!(!tmp_dir.join("evil/traversal.txt").exists());
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "UNLOCK=1:2",
+                "SB=WolfWolf|LEN=8|TYPE=WolfStringBuilder",
+                "TYPEOF=True,True",
+                "GZ=Wolf Basic Pure Rust Runtime!",
+                "ZIP_WRITE=1",
+                "ZIP_OPEN=1|N=2",
+                "ENTRY=Hello from WolfZip!",
+                "UNZIP_CNT=2",
+                "MIME_OK=True",
+            ]
+        );
     }
 }

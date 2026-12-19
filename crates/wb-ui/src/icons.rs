@@ -26,6 +26,7 @@ pub enum ToolKind {
     TabStrip,
     StatusBar,
     DataControl,
+    WebBrowser,
     Inet,
     Winsock,
     CommonDialog,
@@ -58,6 +59,7 @@ impl ToolKind {
             Self::TabStrip => "TabStrip",
             Self::StatusBar => "StatusBar",
             Self::DataControl => "Data",
+            Self::WebBrowser => "Browser",
             Self::Inet => "Inet",
             Self::Winsock => "Winsock",
             Self::CommonDialog => "Dialog",
@@ -90,6 +92,7 @@ impl ToolKind {
             Self::TabStrip => "MSComctlLib.TabStrip",
             Self::StatusBar => "MSComctlLib.StatusBar",
             Self::DataControl => "VB.Data",
+            Self::WebBrowser => "SHDocVwCtl.WebBrowser",
             Self::Inet => "InetCtlsObjects.Inet",
             Self::Winsock => "MSWinsockLib.Winsock",
             Self::CommonDialog => "MSComDlg.CommonDialog",
@@ -122,6 +125,7 @@ impl ToolKind {
             Self::TabStrip => "ts",
             Self::StatusBar => "sb",
             Self::DataControl => "dat",
+            Self::WebBrowser => "wb",
             Self::Inet => "Inet",
             Self::Winsock => "Winsock",
             Self::CommonDialog => "cdl",
@@ -153,6 +157,7 @@ impl ToolKind {
             Self::TabStrip => Vec2::new(208.0, 128.0),
             Self::StatusBar => Vec2::new(240.0, 24.0),
             Self::DataControl => Vec2::new(224.0, 28.0),
+            Self::WebBrowser => Vec2::new(360.0, 240.0),
             Self::Inet | Self::Winsock | Self::CommonDialog => Vec2::new(32.0, 32.0),
         }
     }
@@ -400,6 +405,18 @@ pub fn paint_tool_icon(
             painter.line_segment([Pos2::new(lb.x, br.top() + 2.0), Pos2::new(lb.x, br.bottom() - 2.0)], acc);
             painter.line_segment([Pos2::new(rb.x, br.top() + 2.0), Pos2::new(rb.x, br.bottom() - 2.0)], acc);
             painter.line_segment([Pos2::new(lb.x + 2.5, c.y), Pos2::new(rb.x - 2.5, c.y)], st);
+        }
+        ToolKind::WebBrowser => {
+            // Browser window frame with accent header bar + globe meridian
+            let fr = r.shrink(0.8);
+            painter.rect_stroke(fr, CornerRadius::same(2), st, StrokeKind::Inside);
+            let hbar = Rect::from_min_size(fr.left_top(), Vec2::new(fr.width(), 3.6));
+            painter.rect_filled(hbar, CornerRadius::same(1), accent);
+            let gc = Pos2::new(c.x, c.y + 1.6);
+            let rad = ((fr.height() - 5.5).min(fr.width() - 4.0) * 0.42).max(2.6);
+            painter.circle_stroke(gc, rad, st);
+            painter.line_segment([Pos2::new(gc.x - rad, gc.y), Pos2::new(gc.x + rad, gc.y)], acc);
+            painter.line_segment([Pos2::new(gc.x, gc.y - rad), Pos2::new(gc.x, gc.y + rad)], acc);
         }
         ToolKind::Inet => {
             let rad = (r.width().min(r.height()) * 0.42).max(4.0);

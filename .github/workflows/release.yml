@@ -118,6 +118,10 @@ jobs:
           "./target/${{ matrix.target }}/release/wb" build examples/console_timer_service/HeartbeatService.vbp -o /tmp/wb_heartbeat_bin
           (cd /tmp && ./wb_heartbeat_bin --service=CI --interval=10 --ticks=2)
           rm -f /tmp/wb_heartbeat_bin /tmp/heartbeat.db
+          "./target/${{ matrix.target }}/release/wb" check examples/web_browser/WolfBrowser.vbp
+          "./target/${{ matrix.target }}/release/wb" build examples/wolfkit_demo/WolfKitDemo.vbp -o /tmp/wb_wolfkit_bin
+          /tmp/wb_wolfkit_bin
+          rm -f /tmp/wb_wolfkit_bin
 
       - name: Smoke test CLI & standalone executables (Windows)
         if: runner.os == 'Windows' && matrix.run_smoke
@@ -146,6 +150,13 @@ jobs:
             Pop-Location
             Remove-Item -Force -ErrorAction SilentlyContinue $hbOut, (Join-Path $env:RUNNER_TEMP "heartbeat.db")
           }
+          & ".\target\${{ matrix.target }}\release\wb.exe" check examples\web_browser\WolfBrowser.vbp
+          if ($LASTEXITCODE -ne 0) { throw "WolfBrowser check failed" }
+          $wkOut = Join-Path $env:RUNNER_TEMP "wb_wolfkit_bin.exe"
+          & ".\target\${{ matrix.target }}\release\wb.exe" build examples\wolfkit_demo\WolfKitDemo.vbp -o $wkOut
+          & $wkOut
+          if ($LASTEXITCODE -ne 0) { throw "WolfKitDemo smoke failed" }
+          Remove-Item -Force $wkOut
 
       - name: Package Linux tarball
         if: runner.os == 'Linux'

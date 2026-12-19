@@ -43,9 +43,11 @@ Write classic `.vbp` projects, `.frm` visual forms, `.bas` standard modules, and
   - Custom events (`Public Event ...`, `RaiseEvent ...`) and multicast `WithEvents` event sinks
   - Control arrays (`Index As Integer`), default control properties, `On Error` / `Err` handling, and VB6 file I/O
 
-- **Controls, Grids & Networking**
+- **Controls, WebBrowser, Wolf.* Enterprise Suite, Grids & Networking**
   - Standard controls: `Form`, `Label`, `TextBox`, `CommandButton`, `CheckBox`, `OptionButton`, `Frame`, `ListBox`, `ComboBox`, `HScrollBar`, `VScrollBar`, `Timer`, `PictureBox`, `Image`, `Shape`, `Line`
   - Rich UI & data controls: `MSFlexGrid`, `DataGrid`, `ListView`, `TreeView`, `TabStrip`, `StatusBar`, `ProgressBar`, `Slider`, `CommonDialog` (`ShowOpen` / `ShowSave`)
+  - **Internet `WebBrowser` (`SHDocVwCtl.WebBrowser`)**: Pure-Rust HTTPS/TLS 1.3 internet navigation (`http://`, `https://`, `file://`, `data:`, `about:wolfbasic`), HTML5 layout, async inline image decoding, interactive forms & clickable links, session history (`GoBack` / `GoForward`), `Document` DOM (`Title`, `Body`, `Links`, `Images`, `GetElementById`, `Open` / `Write` / `Close`), and VB6 events (`BeforeNavigate2` with `Cancel`, `DocumentComplete`, `NavigateComplete2`, `ProgressChange`, `TitleChange`, `StatusTextChange`, `CommandStateChange`, `NewWindow2`, `NavigateError`)
+  - **`Wolf.*` Native Enterprise Component Suite**: 18 pure-Rust enterprise classes supporting early binding (`Dim http As New WolfHttp` / `Dim c As New Wolf.Crypt`) and late binding (`Set jwt = CreateObject("Wolf.Jwt")`): `WolfGlobal`, `WolfHttp`, `WolfHttpRequest`, `WolfHttpResponse`, `WolfJsonObject`, `WolfJsonArray`, `WolfCrypt` (AES-128/192/256 CBC & ECB, SHA-256/384/512/1, MD5, HMAC, CSPRNG, Base64/Hex), `WolfJwt` (HS256/384/512), `WolfZip` / `WolfZipEntry`, `WolfGzip`, `WolfFtp` (FTP & Explicit/Implicit FTPS), `WolfMailMan` / `WolfEmail` (SMTP / SMTPS / STARTTLS + RFC 5322 MIME attachments), `WolfXml`, `WolfCsv`, `WolfStringBuilder`, and `WolfBinData`
   - Network controls: `Inet` (HTTP / HTTPS requests & async execute) and `Winsock` (TCP / UDP sockets, server listen/accept, client connect, `DataArrival`)
 
 - **Data Source Control (`VB.Data` / `Adodc`) & Two-Way Data Binding**
@@ -68,15 +70,15 @@ Installers, native Linux packages, portable archives, [`SHA256SUMS`](https://git
 
 | Platform | Package | Download | Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows (`x86_64`)** | Setup Installer | [`WolfBasic-0.4.0-windows-x86_64-Setup.exe`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-windows-x86_64-Setup.exe) | NSIS installer (Start Menu, `.vbp` association, optional PATH, uninstaller) |
-| **Windows (`x86_64`)** | Portable Zip | [`wolfbasic-0.4.0-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-windows-x86_64.zip) | Extract and run `wolfbasic.cmd` or `wb-ide.exe` |
-| **macOS Silicon (`arm64`)** | App Bundle `.dmg` | [`WolfBasic-0.4.0-macos-aarch64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-aarch64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
-| **macOS Intel (`x86_64`)** | App Bundle `.dmg` | [`WolfBasic-0.4.0-macos-x86_64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-x86_64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
+| **Windows (`x86_64`)** | Setup Installer | [`WolfBasic-0.5.0-windows-x86_64-Setup.exe`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-windows-x86_64-Setup.exe) | NSIS installer (Start Menu, `.vbp` association, optional PATH, uninstaller) |
+| **Windows (`x86_64`)** | Portable Zip | [`wolfbasic-0.5.0-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-windows-x86_64.zip) | Extract and run `wolfbasic.cmd` or `wb-ide.exe` |
+| **macOS Silicon (`arm64`)** | App Bundle `.dmg` | [`WolfBasic-0.5.0-macos-aarch64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-macos-aarch64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
+| **macOS Intel (`x86_64`)** | App Bundle `.dmg` | [`WolfBasic-0.5.0-macos-x86_64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-macos-x86_64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
 | **Linux (`x86_64`)** | Signed Repo | [`https://wolfbasic.com/linux/setup.sh`](https://wolfbasic.com/linux/setup.sh) | APT (Debian/Ubuntu), DNF (Fedora/RHEL), Zypper (openSUSE), Pacman (Arch) |
-| **Debian / Ubuntu (`amd64`)** | `.deb` Package | [`wolfbasic_0.4.0_amd64.deb`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.4.0_amd64.deb) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
-| **Fedora / RHEL (`x86_64`)** | `.rpm` Package | [`wolfbasic-0.4.0-1.x86_64.rpm`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1.x86_64.rpm) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
-| **Arch Linux (`x86_64`)** | `.pkg.tar.zst` | [`wolfbasic-0.4.0-1-x86_64.pkg.tar.zst`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1-x86_64.pkg.tar.zst) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
-| **Linux (`x86_64`)** | Portable Tarball | [`wolfbasic-0.4.0-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-linux-x86_64.tar.gz) | Extract and run `./wolfbasic` |
+| **Debian / Ubuntu (`amd64`)** | `.deb` Package | [`wolfbasic_0.5.0_amd64.deb`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.5.0_amd64.deb) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Fedora / RHEL (`x86_64`)** | `.rpm` Package | [`wolfbasic-0.5.0-1.x86_64.rpm`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-1.x86_64.rpm) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Arch Linux (`x86_64`)** | `.pkg.tar.zst` | [`wolfbasic-0.5.0-1-x86_64.pkg.tar.zst`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-1-x86_64.pkg.tar.zst) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Linux (`x86_64`)** | Portable Tarball | [`wolfbasic-0.5.0-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-linux-x86_64.tar.gz) | Extract and run `./wolfbasic` |
 
 ### Platform Quick Launch
 
@@ -87,16 +89,16 @@ Installers, native Linux packages, portable archives, [`SHA256SUMS`](https://git
   ```
   Or install directly from a downloaded tarball:
   ```bash
-  tar -xzf wolfbasic-0.4.0-linux-x86_64.tar.gz
-  cd wolfbasic-0.4.0-linux-x86_64
+  tar -xzf wolfbasic-0.5.0-linux-x86_64.tar.gz
+  cd wolfbasic-0.5.0-linux-x86_64
   ./wolfbasic
   ```
-- **Windows** — Run `WolfBasic-0.4.0-windows-x86_64-Setup.exe` (adds Start Menu shortcuts, optional `PATH`, `.vbp` association, and `Uninstall.exe`), or extract `wolfbasic-0.4.0-windows-x86_64.zip`:
+- **Windows** — Run `WolfBasic-0.5.0-windows-x86_64-Setup.exe` (adds Start Menu shortcuts, optional `PATH`, `.vbp` association, and `Uninstall.exe`), or extract `wolfbasic-0.5.0-windows-x86_64.zip`:
   ```bat
   wb check examples\data_binding_demo\DataDemo.vbp
   wb build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe
   ```
-- **macOS** — Open `WolfBasic-0.4.0-macos-aarch64.dmg` (Apple Silicon) or `WolfBasic-0.4.0-macos-x86_64.dmg` (Intel) and drag **Wolf Basic Studio.app** to **Applications**. Since releases use ad-hoc signing rather than Apple notarization, clear quarantine on first launch:
+- **macOS** — Open `WolfBasic-0.5.0-macos-aarch64.dmg` (Apple Silicon) or `WolfBasic-0.5.0-macos-x86_64.dmg` (Intel) and drag **Wolf Basic Studio.app** to **Applications**. Since releases use ad-hoc signing rather than Apple notarization, clear quarantine on first launch:
   ```bash
   xattr -dr com.apple.quarantine "/Applications/Wolf Basic Studio.app"
   open "/Applications/Wolf Basic Studio.app"
@@ -190,6 +192,8 @@ cargo test --workspace
 | [Console Heartbeat Service](examples/console_timer_service/HeartbeatService.vbp) | Windowless Console service using hidden `frmConsole` (`VB.Timer` + `VB.Data` SQLite), CLI args & env vars |
 | [WolfPad Text Editor](examples/notepad_editor/WolfPad.vbp) | Desktop multi-line text editor with Open/Save `CommonDialog`, Find, live `StatusBar` stats & `QueryUnload` |
 | [Unit Converter](examples/unit_converter/UnitConverter.vbp) | Multi-category unit converter (Length, Temperature, Weight, Data Storage) with `ComboBox` & `ListBox` history |
+| [WolfBrowser Internet Browser](examples/web_browser/WolfBrowser.vbp) | Interactive `SHDocVwCtl.WebBrowser` internet browser with `BeforeNavigate2` URL filter, `ProgressChange`, and `Document` DOM inspector |
+| [Wolf.* Enterprise Suite Demo](examples/wolfkit_demo/WolfKitDemo.vbp) | Windowless showcase of `WolfJsonObject`, `Wolf.Crypt` AES-256 & SHA-256, `CreateObject("Wolf.Jwt")` HS256, `WolfCsv`, and `WolfXml` |
 
 ---
 
@@ -222,6 +226,10 @@ We build AI business platforms, high-performance native infrastructure, develope
 - **[WolfProxy](https://github.com/intelligentwolf/wolfproxy)** — High-performance reverse proxy and traffic gateway built by the Wolf Software Systems / IntelligentWolf team.
 - **[Wolf Territories Grid](https://wolf-grid.com)** & **[WolfViewer](https://github.com/intelligentwolf/wolfviewer)** — A living, free 3D & VR online virtual world powered by our custom desktop engine (**WolfViewer**), featuring playable 3D arcade & parlour games, live Earth weather & settling snow, ocean encounters, railways/ships/space exploration, and Wolf Coins.
 - **[Wolf Basic](https://wolfbasic.com)** *(this repository)* — Bringing classic rapid visual application development, forms, classes, data binding, and single-binary compilation to modern Rust desktops and headless servers.
+
+### Commercial VB6-to-Wolf Basic Migration Service
+
+Have legacy VB6 desktop applications or COM/ActiveX line-of-business projects? **IntelligentWolf Ltd** converts legacy VB6 codebases to native cross-platform **Wolf Basic** applications as a commercial engineering service — including codebase auditing, form/class/OCX migration, database & `Wolf.*` enterprise component integration, and verified 64-bit native binary delivery for Windows, macOS, and Linux. Enquire directly at **[https://wolf.uk.com](https://wolf.uk.com)**.
 
 ### Community, Website & Support
 

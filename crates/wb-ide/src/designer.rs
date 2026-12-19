@@ -463,6 +463,24 @@ fn create_new_control(
             ctrl.properties
                 .insert("SimpleText".to_string(), PropValue::String("Ready".to_string()));
         }
+        ToolKind::WebBrowser => {
+            ctrl.properties.insert(
+                "URL".to_string(),
+                PropValue::String("https://wolfbasic.com/".to_string()),
+            );
+            ctrl.properties
+                .insert("HomeURL".to_string(), PropValue::String("https://wolfbasic.com/".to_string()));
+            ctrl.properties
+                .insert("AddressBar".to_string(), PropValue::Bool(true));
+            ctrl.properties
+                .insert("ToolBar".to_string(), PropValue::Bool(true));
+            ctrl.properties
+                .insert("StatusBar".to_string(), PropValue::Bool(true));
+            ctrl.properties
+                .insert("Silent".to_string(), PropValue::Bool(false));
+            ctrl.properties
+                .insert("Offline".to_string(), PropValue::Bool(false));
+        }
         ToolKind::Inet => {
             ctrl.properties.insert("Protocol".to_string(), PropValue::Int(4));
             ctrl.properties.insert("RequestTimeout".to_string(), PropValue::Int(30));

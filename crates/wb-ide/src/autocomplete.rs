@@ -282,6 +282,35 @@ fn extract_code_decls(code: &str) -> CodeDecls {
                 consts.push(cname.to_string());
             }
         }
+        // Track `Set x = CreateObject("Wolf.Http")` or `Set x = New WolfHttp`
+        if let Some(set_rest_low) = low.strip_prefix("set ") {
+            let set_orig = &trimmed[trimmed.len() - set_rest_low.len()..];
+            if let Some((lhs_raw, rhs_raw)) = set_orig.split_once('=') {
+                let var_nm = lhs_raw.trim();
+                let rhs = rhs_raw.trim();
+                let rhs_low = rhs.to_ascii_lowercase();
+                if is_valid_ident(var_nm) {
+                    if let Some(after_co) = rhs_low.strip_prefix("createobject(") {
+                        let inner = &rhs[rhs.len() - after_co.len()..];
+                        if let Some(q1) = inner.find('"')
+                            && let Some(q2_rel) = inner[q1 + 1..].find('"')
+                        {
+                            let prog_id = inner[q1 + 1..q1 + 1 + q2_rel].trim();
+                            if !prog_id.is_empty() {
+                                var_types.insert(var_nm.to_ascii_lowercase(), prog_id.to_string());
+                            }
+                        }
+                    } else if let Some(after_new) = rhs_low.strip_prefix("new ") {
+                        let ty_raw = rhs[rhs.len() - after_new.len()..].trim();
+                        if let Some(tok) = ty_raw.split_whitespace().next()
+                            && is_valid_type_ident(tok)
+                        {
+                            var_types.insert(var_nm.to_ascii_lowercase(), tok.to_string());
+                        }
+                    }
+                }
+            }
+        }
     }
 
     CodeDecls {
@@ -317,13 +346,17 @@ fn parse_var_part(
             after_as = after_as[4..].trim();
         }
         if let Some(t) = after_as.split([' ', '*', '=']).next()
-            && is_valid_ident(t)
+            && is_valid_type_ident(t)
         {
             ty_name = Some(t.to_string());
             var_types.insert(name.to_ascii_lowercase(), t.to_string());
         }
     }
     vars.push((name.to_string(), ty_name));
+}
+
+fn is_valid_type_ident(s: &str) -> bool {
+    !s.is_empty() && s.split('.').all(is_valid_ident)
 }
 
 fn is_valid_ident(s: &str) -> bool {
@@ -381,6 +414,22 @@ fn collect_qualified_members(
     if q_low == "recordset" || q_low.ends_with(".recordset") {
         for (name, kind, detail) in RECORDSET_MEMBERS {
             push_item(out, *name, *kind, *detail);
+        }
+        return;
+    }
+
+    // Chained `<wbCtrl>.Document` HTML DOM object
+    if q_low == "document" || q_low.ends_with(".document") {
+        for (name, kind, detail) in WEB_DOCUMENT_MEMBERS {
+            push_item(out, *name, *kind, *detail);
+        }
+        return;
+    }
+
+    // `Wolf.<Class>` namespace completion (e.g. `Dim x As New Wolf.`)
+    if q_low == "wolf" || q_low == "wolfkit" {
+        for (short_nm, desc) in WOLF_NAMESPACE_CLASSES {
+            push_item(out, *short_nm, CompletionKind::Class, *desc);
         }
         return;
     }
@@ -504,12 +553,21 @@ fn collect_qualified_members(
         return;
     }
 
-    // Variable typed as a project Class Module (.cls) or direct class name
+    // Variable typed as a project Class Module (.cls), Wolf.* component, or direct class name
     let class_name = decls
         .var_types
         .get(&q_low)
         .map(String::as_str)
         .unwrap_or(qual);
+    if let Some(wolf_members) = wolf_component_members(class_name) {
+        for (m, kind, detail) in WOLF_COMMON_MEMBERS {
+            push_item(out, *m, *kind, *detail);
+        }
+        for (m, kind, detail) in wolf_members {
+            push_item(out, *m, *kind, *detail);
+        }
+        return;
+    }
     if let Some(centry) = ctx
         .project
         .classes
@@ -573,6 +631,9 @@ fn collect_general_items(
     }
     for c in &ctx.project.classes {
         push_item(out, &c.module.name, CompletionKind::Class, "Class Module (.cls)");
+    }
+    for (wcls, wdesc) in WOLF_GLOBAL_CLASSES {
+        push_item(out, *wcls, CompletionKind::Class, *wdesc);
     }
 
     for (name, detail) in GLOBAL_OBJECTS {
@@ -681,6 +742,29 @@ fn control_extra_members(control_type: &str) -> &'static [(&'static str, Complet
             ("Refresh", CompletionKind::Method, "Repaint control"),
             ("SetFocus", CompletionKind::Method, "Move keyboard focus"),
         ],
+        "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => &[
+            ("Navigate", CompletionKind::Method, "Navigate(URL, [Flags], [TargetFrameName], [PostData], [Headers])"),
+            ("Navigate2", CompletionKind::Method, "Navigate2(URL, [Flags], [TargetFrameName], [PostData], [Headers])"),
+            ("GoBack", CompletionKind::Method, "Navigate backward in session history"),
+            ("GoForward", CompletionKind::Method, "Navigate forward in session history"),
+            ("GoHome", CompletionKind::Method, "Navigate to configured HomeURL"),
+            ("GoSearch", CompletionKind::Method, "Navigate to search page"),
+            ("Refresh", CompletionKind::Method, "Reload current page"),
+            ("Refresh2", CompletionKind::Method, "Refresh2([Level]) reload current page"),
+            ("Stop", CompletionKind::Method, "Cancel in-progress download"),
+            ("LoadHTML", CompletionKind::Method, "LoadHTML(HtmlString, [BaseURL]) render HTML string directly"),
+            ("LocationURL", CompletionKind::Property, "Current loaded URL (String)"),
+            ("LocationName", CompletionKind::Property, "Current page <title> or URL (String)"),
+            ("Busy", CompletionKind::Property, "True while navigation is in progress (Boolean)"),
+            ("ReadyState", CompletionKind::Property, "READYSTATE_UNINITIALIZED (0) .. READYSTATE_COMPLETE (4)"),
+            ("CanGoBack", CompletionKind::Property, "True when Back history is available"),
+            ("CanGoForward", CompletionKind::Property, "True when Forward history is available"),
+            ("StatusText", CompletionKind::Property, "Current browser status bar message"),
+            ("StatusCode", CompletionKind::Property, "Last HTTP status code (e.g. 200, 404)"),
+            ("Document", CompletionKind::Property, "HTML Document DOM object (Title, Body, Links, GetElementById, Write)"),
+            ("DocumentHTML", CompletionKind::Property, "Raw HTML source of the loaded document"),
+            ("DocumentText", CompletionKind::Property, "Extracted plain text of the loaded document"),
+        ],
         "inetctlsobjects.inet" | "inet" => &[
             ("OpenURL", CompletionKind::Method, "OpenURL([URL], [DataType])"),
             ("Execute", CompletionKind::Method, "Execute([URL], [Operation], [InputData], [Headers])"),
@@ -766,6 +850,7 @@ const GLOBAL_OBJECTS: &[(&str, &str)] = &[
 const VB_BUILTINS: &[(&str, &str)] = &[
     ("MsgBox", "MsgBox(Prompt, [Buttons], [Title]) As Integer"),
     ("InputBox", "InputBox(Prompt, [Title], [Default]) As String"),
+    ("CreateObject", "CreateObject(Class) As Object — e.g. CreateObject(\"Wolf.Http\")"),
     ("Len", "Len(Expression) As Long"),
     ("Left", "Left(String, Length) As String"),
     ("Right", "Right(String, Length) As String"),
@@ -973,7 +1058,347 @@ const VB_CONSTANTS: &[(&str, &str)] = &[
     ("dbEditNone", "No Recordset edit in progress (0)"),
     ("dbEditInProgress", "Recordset Edit in progress (1)"),
     ("dbEditAdd", "Recordset AddNew in progress (2)"),
+    ("READYSTATE_UNINITIALIZED", "WebBrowser ReadyState uninitialized (0)"),
+    ("READYSTATE_LOADING", "WebBrowser ReadyState loading (1)"),
+    ("READYSTATE_LOADED", "WebBrowser ReadyState loaded (2)"),
+    ("READYSTATE_INTERACTIVE", "WebBrowser ReadyState interactive (3)"),
+    ("READYSTATE_COMPLETE", "WebBrowser ReadyState complete (4)"),
+    ("CSC_UPDATECOMMANDS", "CommandStateChange update commands (-1)"),
+    ("CSC_NAVIGATEFORWARD", "CommandStateChange Forward state (1)"),
+    ("CSC_NAVIGATEBACK", "CommandStateChange Back state (2)"),
+    ("navOpenInNewWindow", "WebBrowser.Navigate flag: open in new window (1)"),
+    ("navNoHistory", "WebBrowser.Navigate flag: do not add to history (2)"),
+    ("REFRESH_NORMAL", "WebBrowser.Refresh2 normal refresh (0)"),
+    ("REFRESH_COMPLETELY", "WebBrowser.Refresh2 full reload (3)"),
 ];
+
+const WEB_DOCUMENT_MEMBERS: &[(&str, CompletionKind, &str)] = &[
+    ("Title", CompletionKind::Property, "Document <title> string (read/write)"),
+    ("URL", CompletionKind::Property, "Loaded document URL"),
+    ("Domain", CompletionKind::Property, "Document hostname"),
+    ("Cookie", CompletionKind::Property, "Document cookie string (read/write)"),
+    ("ReadyState", CompletionKind::Property, "\"complete\", \"interactive\", or \"loading\""),
+    ("Body", CompletionKind::Property, "HTMLBody element (InnerText, InnerHTML, OuterHTML)"),
+    ("DocumentElement", CompletionKind::Property, "Root HTML element"),
+    ("Links", CompletionKind::Property, "0-based collection of <a href> links (Length, Item)"),
+    ("Images", CompletionKind::Property, "0-based collection of <img> elements (Length, Item)"),
+    ("Open", CompletionKind::Method, "Open() — clear write stream buffer"),
+    ("Write", CompletionKind::Method, "Write(Html) — write HTML into document"),
+    ("WriteLn", CompletionKind::Method, "WriteLn(Html) — write HTML line into document"),
+    ("Close", CompletionKind::Method, "Close() — finalize written HTML document"),
+    ("GetElementById", CompletionKind::Method, "GetElementById(Id) As HTMLElement (InnerText, InnerHTML, Value, GetAttribute)"),
+];
+
+const WOLF_NAMESPACE_CLASSES: &[(&str, &str)] = &[
+    ("Global", "Wolf.Global — engine configuration & status"),
+    ("Http", "Wolf.Http — HTTPS/TLS 1.3 REST & web client"),
+    ("HttpRequest", "Wolf.HttpRequest — structured HTTP request builder"),
+    ("HttpResponse", "Wolf.HttpResponse — HTTP response status, headers & body"),
+    ("JsonObject", "Wolf.JsonObject — nested JSON parser, query & builder"),
+    ("JsonArray", "Wolf.JsonArray — JSON array parser & builder"),
+    ("Crypt", "Wolf.Crypt — AES-128/192/256, SHA-2, HMAC & Base64/Hex"),
+    ("Jwt", "Wolf.Jwt — HS256/HS384/HS512 JSON Web Token signer & verifier"),
+    ("Zip", "Wolf.Zip — pure-Rust PKZIP archive creator & extractor"),
+    ("Gzip", "Wolf.Gzip — Gzip file, string & binary compressor"),
+    ("Csv", "Wolf.Csv — RFC-4180 CSV/TSV parser & serializer"),
+    ("Xml", "Wolf.Xml — XML DOM parser, builder & path query engine"),
+    ("Ftp", "Wolf.Ftp — FTP & Explicit/Implicit FTPS TLS client"),
+    ("MailMan", "Wolf.MailMan — SMTP / SMTPS / STARTTLS mail transport"),
+    ("Email", "Wolf.Email — MIME multipart email & attachment builder"),
+    ("StringBuilder", "Wolf.StringBuilder — high-speed UTF-8 text buffer"),
+    ("BinData", "Wolf.BinData — binary byte buffer & hex/base64 codec"),
+];
+
+const WOLF_GLOBAL_CLASSES: &[(&str, &str)] = &[
+    ("WolfGlobal", "Wolf.* Global runtime settings component"),
+    ("WolfHttp", "Wolf.* HTTPS/TLS 1.3 REST & web client"),
+    ("WolfHttpRequest", "Wolf.* structured HTTP request builder"),
+    ("WolfHttpResponse", "Wolf.* HTTP response object"),
+    ("WolfJsonObject", "Wolf.* hierarchical JSON object parser & builder"),
+    ("WolfJsonArray", "Wolf.* JSON array component"),
+    ("WolfCrypt", "Wolf.* AES-256, SHA-256/384/512, HMAC & Base64/Hex engine"),
+    ("WolfJwt", "Wolf.* HS256/HS384/HS512 JWT signer & verifier"),
+    ("WolfZip", "Wolf.* PKZIP archive writer & reader"),
+    ("WolfZipEntry", "Wolf.* PKZIP entry handle"),
+    ("WolfGzip", "Wolf.* Gzip file & memory compressor"),
+    ("WolfCsv", "Wolf.* RFC-4180 CSV/TSV table component"),
+    ("WolfXml", "Wolf.* XML DOM & path query component"),
+    ("WolfFtp", "Wolf.* FTP & Explicit/Implicit FTPS client"),
+    ("WolfMailMan", "Wolf.* SMTP / SMTPS / STARTTLS transport"),
+    ("WolfEmail", "Wolf.* RFC 5322 MIME email & attachments"),
+    ("WolfStringBuilder", "Wolf.* mutable UTF-8 string builder"),
+    ("WolfBinData", "Wolf.* binary payload buffer"),
+];
+
+const WOLF_COMMON_MEMBERS: &[(&str, CompletionKind, &str)] = &[
+    ("LastMethodSuccess", CompletionKind::Property, "1 if last method succeeded, 0 on failure (Long)"),
+    ("LastErrorText", CompletionKind::Property, "Diagnostic details from the last method call (String)"),
+    ("Version", CompletionKind::Property, "Wolf Native Component Engine version"),
+];
+
+fn wolf_component_members(ty: &str) -> Option<&'static [(&'static str, CompletionKind, &'static str)]> {
+    let low = ty.trim().to_ascii_lowercase();
+    let short = low
+        .strip_prefix("wolf.")
+        .or_else(|| low.strip_prefix("wolfkit."))
+        .or_else(|| low.strip_prefix("wolf"))?;
+    match short {
+        "global" => Some(&[
+            ("UnlockComponent", CompletionKind::Method, "UnlockComponent(Code) As Long (always unlocked in Wolf Basic)"),
+            ("UnlockStatus", CompletionKind::Property, "Unlock status (2 = unlocked)"),
+            ("DefaultUtf8", CompletionKind::Property, "Use UTF-8 string encoding by default"),
+        ]),
+        "stringbuilder" => Some(&[
+            ("Append", CompletionKind::Method, "Append(Value) As Long"),
+            ("AppendLine", CompletionKind::Method, "AppendLine(Value, [Crlf]) As Long"),
+            ("AppendInt", CompletionKind::Method, "AppendInt(Value) As Long"),
+            ("AppendSb", CompletionKind::Method, "AppendSb(OtherSb) As Long"),
+            ("Clear", CompletionKind::Method, "Clear buffer"),
+            ("GetAsString", CompletionKind::Method, "GetAsString() As String"),
+            ("Replace", CompletionKind::Method, "Replace(OldStr, NewStr) As Long (replacements count)"),
+            ("Contains", CompletionKind::Method, "Contains(Substr, [CaseSensitive]) As Boolean"),
+            ("LoadFile", CompletionKind::Method, "LoadFile(Path, [Charset]) As Long"),
+            ("WriteFile", CompletionKind::Method, "WriteFile(Path, [Charset], [EmitBom]) As Long"),
+            ("Encode", CompletionKind::Method, "Encode(Encoding, Charset) — base64, hex, url"),
+            ("Decode", CompletionKind::Method, "Decode(Encoding, Charset) — base64, hex, url"),
+            ("Length", CompletionKind::Property, "Character length of buffer"),
+        ]),
+        "bindata" => Some(&[
+            ("AppendBinary", CompletionKind::Method, "AppendBinary(Bytes) As Long"),
+            ("AppendBd", CompletionKind::Method, "AppendBd(OtherBinData) As Long"),
+            ("AppendString", CompletionKind::Method, "AppendString(Text, [Charset]) As Long"),
+            ("AppendEncoded", CompletionKind::Method, "AppendEncoded(EncodedText, Encoding) As Long"),
+            ("AppendByte", CompletionKind::Method, "AppendByte(ByteVal) As Long"),
+            ("GetBinary", CompletionKind::Method, "GetBinary() As Byte()"),
+            ("GetEncoded", CompletionKind::Method, "GetEncoded(Encoding) As String (hex, base64, base64url)"),
+            ("GetString", CompletionKind::Method, "GetString([Charset]) As String"),
+            ("LoadFile", CompletionKind::Method, "LoadFile(Path) As Long"),
+            ("WriteFile", CompletionKind::Method, "WriteFile(Path) As Long"),
+            ("Clear", CompletionKind::Method, "Clear binary buffer"),
+            ("NumBytes", CompletionKind::Property, "Byte length in buffer"),
+        ]),
+        "jsonobject" | "json" => Some(&[
+            ("Load", CompletionKind::Method, "Load(JsonText) As Long"),
+            ("LoadFile", CompletionKind::Method, "LoadFile(Path) As Long"),
+            ("Emit", CompletionKind::Method, "Emit() As String — serialize JSON"),
+            ("EmitCompact", CompletionKind::Property, "True for compact JSON, False for pretty-printed"),
+            ("StringOf", CompletionKind::Method, "StringOf(JsonPath) As String (e.g. \"user.items[0].name\")"),
+            ("IntOf", CompletionKind::Method, "IntOf(JsonPath) As Long"),
+            ("BoolOf", CompletionKind::Method, "BoolOf(JsonPath) As Boolean"),
+            ("HasMember", CompletionKind::Method, "HasMember(JsonPath) As Boolean"),
+            ("SizeOfArray", CompletionKind::Method, "SizeOfArray(JsonPath) As Long"),
+            ("UpdateString", CompletionKind::Method, "UpdateString(JsonPath, Value) As Long"),
+            ("UpdateInt", CompletionKind::Method, "UpdateInt(JsonPath, Value) As Long"),
+            ("UpdateNumber", CompletionKind::Method, "UpdateNumber(JsonPath, NumericStr) As Long"),
+            ("UpdateBool", CompletionKind::Method, "UpdateBool(JsonPath, Value) As Long"),
+            ("UpdateNull", CompletionKind::Method, "UpdateNull(JsonPath) As Long"),
+            ("UpdateNewObject", CompletionKind::Method, "UpdateNewObject(JsonPath) As Long"),
+            ("UpdateNewArray", CompletionKind::Method, "UpdateNewArray(JsonPath) As Long"),
+            ("ObjectOf", CompletionKind::Method, "ObjectOf(JsonPath) As WolfJsonObject"),
+            ("ArrayOf", CompletionKind::Method, "ArrayOf(JsonPath) As WolfJsonArray"),
+            ("DeleteRecord", CompletionKind::Method, "DeleteRecord(Key) As Long"),
+            ("WriteFile", CompletionKind::Method, "WriteFile(Path) As Long"),
+        ]),
+        "jsonarray" => Some(&[
+            ("Load", CompletionKind::Method, "Load(JsonArrayText) As Long"),
+            ("Emit", CompletionKind::Method, "Emit() As String"),
+            ("EmitCompact", CompletionKind::Property, "True for compact JSON, False for indented"),
+            ("Size", CompletionKind::Property, "Number of elements in JSON array"),
+            ("StringAt", CompletionKind::Method, "StringAt(Index) As String"),
+            ("IntAt", CompletionKind::Method, "IntAt(Index) As Long"),
+            ("BoolAt", CompletionKind::Method, "BoolAt(Index) As Boolean"),
+            ("ObjectAt", CompletionKind::Method, "ObjectAt(Index) As WolfJsonObject"),
+            ("AddStringAt", CompletionKind::Method, "AddStringAt(Index, Value) As Long (-1 appends)"),
+            ("AddIntAt", CompletionKind::Method, "AddIntAt(Index, Value) As Long (-1 appends)"),
+            ("AddBoolAt", CompletionKind::Method, "AddBoolAt(Index, Value) As Long (-1 appends)"),
+            ("AddObjectAt", CompletionKind::Method, "AddObjectAt(Index) As Long"),
+            ("DeleteAt", CompletionKind::Method, "DeleteAt(Index) As Long"),
+            ("Clear", CompletionKind::Method, "Clear all items"),
+        ]),
+        "crypt" | "crypt2" => Some(&[
+            ("CryptAlgorithm", CompletionKind::Property, "Cipher algorithm (\"aes\")"),
+            ("CipherMode", CompletionKind::Property, "Block cipher mode (\"cbc\" or \"ecb\")"),
+            ("KeyLength", CompletionKind::Property, "AES key length in bits (128, 192, or 256)"),
+            ("EncodingMode", CompletionKind::Property, "Output encoding (\"hex\", \"base64\", \"base64url\")"),
+            ("HashAlgorithm", CompletionKind::Property, "Digest algorithm (\"sha256\", \"sha384\", \"sha512\", \"sha1\", \"md5\")"),
+            ("SetEncodedKey", CompletionKind::Method, "SetEncodedKey(KeyStr, Encoding)"),
+            ("SetEncodedIV", CompletionKind::Method, "SetEncodedIV(IvStr, Encoding)"),
+            ("SetHmacKeyEncoded", CompletionKind::Method, "SetHmacKeyEncoded(KeyStr, Encoding)"),
+            ("SetHmacKeyString", CompletionKind::Method, "SetHmacKeyString(KeyStr)"),
+            ("EncryptStringENC", CompletionKind::Method, "EncryptStringENC(PlainText) As String"),
+            ("DecryptStringENC", CompletionKind::Method, "DecryptStringENC(CipherText) As String"),
+            ("EncryptBytesENC", CompletionKind::Method, "EncryptBytesENC(Bytes) As String"),
+            ("DecryptBytesENC", CompletionKind::Method, "DecryptBytesENC(CipherText) As Byte()"),
+            ("HashStringENC", CompletionKind::Method, "HashStringENC(Text) As String"),
+            ("HashFileENC", CompletionKind::Method, "HashFileENC(Path) As String"),
+            ("HmacStringENC", CompletionKind::Method, "HmacStringENC(Text) As String"),
+            ("EncodeString", CompletionKind::Method, "EncodeString(Text, Charset, Encoding) As String"),
+            ("DecodeString", CompletionKind::Method, "DecodeString(Encoded, Charset, Encoding) As String"),
+            ("GenerateRandomBytesENC", CompletionKind::Method, "GenerateRandomBytesENC(NumBytes) As String"),
+            ("GenRandomBytesENC", CompletionKind::Method, "GenRandomBytesENC(NumBytes) As String"),
+        ]),
+        "jwt" => Some(&[
+            ("CreateJwt", CompletionKind::Method, "CreateJwt(HeaderJson, PayloadJson, SecretPassword) As String"),
+            ("VerifyJwt", CompletionKind::Method, "VerifyJwt(Token, SecretPassword) As Boolean"),
+            ("GetHeader", CompletionKind::Method, "GetHeader(Token) As String"),
+            ("GetPayload", CompletionKind::Method, "GetPayload(Token) As String"),
+            ("GenNumericDate", CompletionKind::Method, "GenNumericDate(OffsetSeconds) As Long"),
+            ("IsTimeValid", CompletionKind::Method, "IsTimeValid(Token, LeewaySeconds) As Boolean"),
+        ]),
+        "http" => Some(&[
+            ("QuickGetStr", CompletionKind::Method, "QuickGetStr(URL) As String"),
+            ("QuickGetSb", CompletionKind::Method, "QuickGetSb(URL, SbOut) As Long"),
+            ("QuickGetBd", CompletionKind::Method, "QuickGetBd(URL, BdOut) As Long"),
+            ("Download", CompletionKind::Method, "Download(URL, LocalFilePath) As Long"),
+            ("PostJson2", CompletionKind::Method, "PostJson2(URL, ContentType, JsonText) As WolfHttpResponse"),
+            ("PostJson3", CompletionKind::Method, "PostJson3(URL, ContentType, JsonObj) As WolfHttpResponse"),
+            ("PText", CompletionKind::Method, "PText(Verb, URL, TextBody, Charset, ContentType, Md5, Gzip) As WolfHttpResponse"),
+            ("PostUrlEncoded", CompletionKind::Method, "PostUrlEncoded(URL, WolfHttpRequest) As WolfHttpResponse"),
+            ("SetRequestHeader", CompletionKind::Method, "SetRequestHeader(Name, Value)"),
+            ("ClearHeaders", CompletionKind::Method, "Clear custom request headers"),
+            ("UrlEncode", CompletionKind::Method, "UrlEncode(Text) As String"),
+            ("AuthToken", CompletionKind::Property, "Bearer token automatically sent in Authorization header"),
+            ("BasicAuth", CompletionKind::Property, "Enable HTTP Basic authentication using Login & Password"),
+            ("Login", CompletionKind::Property, "HTTP Basic auth username"),
+            ("Password", CompletionKind::Property, "HTTP Basic auth password"),
+            ("UserAgent", CompletionKind::Property, "Custom User-Agent header"),
+            ("ConnectTimeout", CompletionKind::Property, "Connection timeout in seconds"),
+            ("ReadTimeout", CompletionKind::Property, "Read timeout in seconds"),
+            ("LastStatus", CompletionKind::Property, "Last HTTP response status code"),
+            ("LastHeader", CompletionKind::Property, "Raw headers from last HTTP response"),
+        ]),
+        "httprequest" => Some(&[
+            ("HttpVerb", CompletionKind::Property, "HTTP method (GET, POST, PUT, DELETE)"),
+            ("Path", CompletionKind::Property, "Request path"),
+            ("ContentType", CompletionKind::Property, "Request Content-Type"),
+            ("AddParam", CompletionKind::Method, "AddParam(Name, Value)"),
+            ("AddHeader", CompletionKind::Method, "AddHeader(Name, Value)"),
+            ("LoadBodyFromString", CompletionKind::Method, "LoadBodyFromString(Body, Charset) As Long"),
+        ]),
+        "httpresponse" => Some(&[
+            ("StatusCode", CompletionKind::Property, "HTTP status code (Long)"),
+            ("StatusLine", CompletionKind::Property, "Full HTTP status line"),
+            ("BodyStr", CompletionKind::Property, "Response body decoded as UTF-8 String"),
+            ("ContentLength", CompletionKind::Property, "Response payload length in bytes"),
+            ("GetHeaderField", CompletionKind::Method, "GetHeaderField(HeaderName) As String"),
+            ("GetBodySb", CompletionKind::Method, "GetBodySb(WolfStringBuilder) As Long"),
+            ("GetBodyBd", CompletionKind::Method, "GetBodyBd(WolfBinData) As Long"),
+        ]),
+        "zip" => Some(&[
+            ("NewZip", CompletionKind::Method, "NewZip(ZipFilePath) As Long"),
+            ("OpenZip", CompletionKind::Method, "OpenZip(ZipFilePath) As Long"),
+            ("AppendString", CompletionKind::Method, "AppendString(EntryName, Text) As Long"),
+            ("AppendBd", CompletionKind::Method, "AppendBd(EntryName, WolfBinData) As Long"),
+            ("AppendOneFileOrDir", CompletionKind::Method, "AppendOneFileOrDir(LocalPath, SaveExtraPath) As Long"),
+            ("AppendFiles", CompletionKind::Method, "AppendFiles(DirOrPattern, Recurse) As Long"),
+            ("WriteZipAndClose", CompletionKind::Method, "WriteZipAndClose() As Long"),
+            ("WriteBd", CompletionKind::Method, "WriteBd(WolfBinData) As Long"),
+            ("Unzip", CompletionKind::Method, "Unzip(DestDirPath) As Long (returns extracted count)"),
+            ("GetEntryByIndex", CompletionKind::Method, "GetEntryByIndex(Index) As WolfZipEntry"),
+            ("GetEntryByName", CompletionKind::Method, "GetEntryByName(EntryName) As WolfZipEntry"),
+            ("CloseZip", CompletionKind::Method, "Close current archive"),
+            ("NumEntries", CompletionKind::Property, "Number of entries in archive"),
+            ("FileName", CompletionKind::Property, "Current archive file path"),
+        ]),
+        "zipentry" => Some(&[
+            ("FileName", CompletionKind::Property, "Archive entry relative path"),
+            ("IsDirectory", CompletionKind::Property, "True if entry is a directory"),
+            ("UncompressedLength", CompletionKind::Property, "Uncompressed byte length"),
+            ("UnzipToString", CompletionKind::Method, "UnzipToString(LineEndingBehavior, SrcCharset) As String"),
+            ("UnzipToBd", CompletionKind::Method, "UnzipToBd(WolfBinData) As Long"),
+            ("Extract", CompletionKind::Method, "Extract(DestDirPath) As Long"),
+        ]),
+        "gzip" => Some(&[
+            ("CompressFile", CompletionKind::Method, "CompressFile(SrcPath, DestGzPath) As Long"),
+            ("UncompressFile", CompletionKind::Method, "UncompressFile(SrcGzPath, DestPath) As Long"),
+            ("CompressStringENC", CompletionKind::Method, "CompressStringENC(Text, Charset, Encoding) As String"),
+            ("UncompressStringENC", CompletionKind::Method, "UncompressStringENC(EncodedGz, Charset, Encoding) As String"),
+            ("CompressBd", CompletionKind::Method, "CompressBd(WolfBinData) As Long"),
+            ("UncompressBd", CompletionKind::Method, "UncompressBd(WolfBinData) As Long"),
+        ]),
+        "csv" => Some(&[
+            ("HasColumnNames", CompletionKind::Property, "True when row 0 stores column headers"),
+            ("Delimiter", CompletionKind::Property, "Column delimiter character (default \",\")"),
+            ("NumRows", CompletionKind::Property, "Data row count"),
+            ("NumColumns", CompletionKind::Property, "Column count"),
+            ("LoadFromString", CompletionKind::Method, "LoadFromString(CsvText) As Long"),
+            ("LoadFile", CompletionKind::Method, "LoadFile(Path) As Long"),
+            ("SaveToString", CompletionKind::Method, "SaveToString() As String"),
+            ("SaveFile", CompletionKind::Method, "SaveFile(Path) As Long"),
+            ("GetColumnName", CompletionKind::Method, "GetColumnName(ColIndex) As String"),
+            ("SetColumnName", CompletionKind::Method, "SetColumnName(ColIndex, Name) As Long"),
+            ("GetCell", CompletionKind::Method, "GetCell(Row, Col) As String"),
+            ("GetCellByName", CompletionKind::Method, "GetCellByName(Row, ColumnName) As String"),
+            ("SetCell", CompletionKind::Method, "SetCell(Row, Col, Value) As Long"),
+            ("SetCellByName", CompletionKind::Method, "SetCellByName(Row, ColumnName, Value) As Long"),
+        ]),
+        "xml" => Some(&[
+            ("Tag", CompletionKind::Property, "Element tag name"),
+            ("Content", CompletionKind::Property, "Element text content"),
+            ("NumChildren", CompletionKind::Property, "Direct child element count"),
+            ("LoadXml", CompletionKind::Method, "LoadXml(XmlString) As Long"),
+            ("LoadXmlFile", CompletionKind::Method, "LoadXmlFile(Path) As Long"),
+            ("GetXml", CompletionKind::Method, "GetXml() As String"),
+            ("SaveXml", CompletionKind::Method, "SaveXml(Path) As Long"),
+            ("NewChild2", CompletionKind::Method, "NewChild2(Tag, Content)"),
+            ("NewChild", CompletionKind::Method, "NewChild(Tag, Content) As WolfXml"),
+            ("GetChildWithTag", CompletionKind::Method, "GetChildWithTag(Tag) As WolfXml"),
+            ("GetChild", CompletionKind::Method, "GetChild(Index) As WolfXml"),
+            ("GetAttrValue", CompletionKind::Method, "GetAttrValue(AttrName) As String"),
+            ("AddAttribute", CompletionKind::Method, "AddAttribute(Name, Value) As Long"),
+            ("UpdateChildContent", CompletionKind::Method, "UpdateChildContent(TagPath, Text)"),
+            ("GetChildContent", CompletionKind::Method, "GetChildContent(TagPath) As String"),
+            ("FindPath", CompletionKind::Method, "FindPath(\"a|b|(attr)\") As String"),
+        ]),
+        "ftp" | "ftp2" => Some(&[
+            ("Hostname", CompletionKind::Property, "FTP/FTPS server hostname"),
+            ("Port", CompletionKind::Property, "Server TCP port (default 21)"),
+            ("Username", CompletionKind::Property, "Account username"),
+            ("Password", CompletionKind::Property, "Account password"),
+            ("AuthTls", CompletionKind::Property, "Explicit FTPS (AUTH TLS + PROT P)"),
+            ("Ssl", CompletionKind::Property, "Implicit FTPS over TLS"),
+            ("Passive", CompletionKind::Property, "Use PASV passive data transfers"),
+            ("Connect", CompletionKind::Method, "Connect() As Long"),
+            ("Disconnect", CompletionKind::Method, "Disconnect() As Long"),
+            ("ChangeRemoteDir", CompletionKind::Method, "ChangeRemoteDir(RemoteDir) As Long"),
+            ("GetCurrentRemoteDir", CompletionKind::Method, "GetCurrentRemoteDir() As String"),
+            ("CreateRemoteDir", CompletionKind::Method, "CreateRemoteDir(DirName) As Long"),
+            ("PutFile", CompletionKind::Method, "PutFile(LocalPath, RemoteFilename) As Long"),
+            ("PutFileFromTextData", CompletionKind::Method, "PutFileFromTextData(RemoteFilename, Text, [Charset]) As Long"),
+            ("GetFile", CompletionKind::Method, "GetFile(RemoteFilename, LocalPath) As Long"),
+            ("GetRemoteFileTextData", CompletionKind::Method, "GetRemoteFileTextData(RemoteFilename) As String"),
+            ("DeleteRemoteFile", CompletionKind::Method, "DeleteRemoteFile(RemoteFilename) As Long"),
+            ("GetDirList", CompletionKind::Method, "GetDirList() As String"),
+            ("GetSizeByName", CompletionKind::Method, "GetSizeByName(RemoteFilename) As Long"),
+        ]),
+        "mailman" => Some(&[
+            ("SmtpHost", CompletionKind::Property, "SMTP server hostname"),
+            ("SmtpPort", CompletionKind::Property, "SMTP TCP port (587 STARTTLS, 465 SMTPS, 25 plain)"),
+            ("SmtpUsername", CompletionKind::Property, "SMTP AUTH username"),
+            ("SmtpPassword", CompletionKind::Property, "SMTP AUTH password"),
+            ("StartTLS", CompletionKind::Property, "Upgrade connection via STARTTLS"),
+            ("SmtpSsl", CompletionKind::Property, "Implicit TLS (port 465)"),
+            ("SendEmail", CompletionKind::Method, "SendEmail(WolfEmail) As Long"),
+            ("VerifySmtpConnection", CompletionKind::Method, "VerifySmtpConnection() As Long"),
+            ("RenderToMime", CompletionKind::Method, "RenderToMime(WolfEmail) As String"),
+        ]),
+        "email" => Some(&[
+            ("Subject", CompletionKind::Property, "Email Subject header"),
+            ("From", CompletionKind::Property, "Sender address (e.g. \"Name <user@example.com>\")"),
+            ("Body", CompletionKind::Property, "Plain-text body"),
+            ("HtmlBody", CompletionKind::Property, "HTML alternative body"),
+            ("ReplyTo", CompletionKind::Property, "Reply-To address"),
+            ("AddTo", CompletionKind::Method, "AddTo(FriendlyName, EmailAddress) As Long"),
+            ("AddCC", CompletionKind::Method, "AddCC(FriendlyName, EmailAddress) As Long"),
+            ("AddBcc", CompletionKind::Method, "AddBcc(FriendlyName, EmailAddress) As Long"),
+            ("SetHtmlBody", CompletionKind::Method, "SetHtmlBody(Html) As Long"),
+            ("AddFileAttachment", CompletionKind::Method, "AddFileAttachment(Path) As String"),
+            ("AddStringAttachment", CompletionKind::Method, "AddStringAttachment(Filename, Content) As Long"),
+            ("GetMime", CompletionKind::Method, "GetMime() As String — render RFC 5322 MIME message"),
+        ]),
+        _ => None,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -1094,5 +1519,41 @@ mod tests {
         let new_cur = apply_completion(&mut code, &trig, &item);
         assert_eq!(code, "' café\nMsgBox Left$");
         assert_eq!(new_cur, code.chars().count());
+    }
+
+    #[test]
+    fn webbrowser_and_wolf_component_completions_work() {
+        let mut proj = sample_project();
+        proj.forms[0]
+            .form
+            .controls
+            .push(ControlDef::new("SHDocVwCtl.WebBrowser", "wbMain"));
+        let ctx = EditorCompletionContext {
+            project: &proj,
+            active_form_idx: Some(0),
+        };
+
+        let c_wb = "wbMain.Nav";
+        let (_, wb_items) = compute_completions(c_wb, c_wb.chars().count(), &ctx, false).unwrap();
+        assert!(wb_items.iter().any(|i| i.label == "Navigate"));
+        assert!(wb_items.iter().any(|i| i.label == "Navigate2"));
+
+        let c_doc = "wbMain.Document.Get";
+        let (_, doc_items) =
+            compute_completions(c_doc, c_doc.chars().count(), &ctx, false).unwrap();
+        assert!(doc_items.iter().any(|i| i.label == "GetElementById"));
+
+        let c_ns = "Dim h As New Wolf.Ht";
+        let (_, ns_items) = compute_completions(c_ns, c_ns.chars().count(), &ctx, false).unwrap();
+        assert!(ns_items.iter().any(|i| i.label == "Http"));
+
+        let c_co = "Dim http As Object\nSet http = CreateObject(\"Wolf.Http\")\nhttp.Quick";
+        let (_, co_items) = compute_completions(c_co, c_co.chars().count(), &ctx, false).unwrap();
+        assert!(co_items.iter().any(|i| i.label == "QuickGetStr"));
+
+        let c_dot = "Dim cr As New Wolf.Crypt\ncr.Encrypt";
+        let (_, cr_items) =
+            compute_completions(c_dot, c_dot.chars().count(), &ctx, false).unwrap();
+        assert!(cr_items.iter().any(|i| i.label == "EncryptStringENC"));
     }
 }

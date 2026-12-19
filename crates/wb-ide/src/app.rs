@@ -714,6 +714,7 @@ impl eframe::App for WolfBasicIdeApp {
                             ToolKind::Pointer,
                             ToolKind::Timer,
                             ToolKind::DataControl,
+                            ToolKind::WebBrowser,
                             ToolKind::Inet,
                             ToolKind::Winsock,
                         ],
@@ -758,7 +759,12 @@ impl eframe::App for WolfBasicIdeApp {
                         (
                             "Internet & System",
                             true,
-                            &[ToolKind::Inet, ToolKind::Winsock, ToolKind::CommonDialog],
+                            &[
+                                ToolKind::WebBrowser,
+                                ToolKind::Inet,
+                                ToolKind::Winsock,
+                                ToolKind::CommonDialog,
+                            ],
                         ),
                     ];
                     let sections = if self.project.is_console() {

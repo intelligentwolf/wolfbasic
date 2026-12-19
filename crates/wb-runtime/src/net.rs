@@ -1,3 +1,4 @@
+use crate::browser::WebBrowserState;
 use crate::error::RuntimeError;
 use crate::value::{ArrayBounds, Variant, VbArray, shared};
 use std::collections::HashMap;
@@ -595,6 +596,7 @@ impl WinsockState {
 pub struct NetManager {
     pub inets: HashMap<(String, usize), InetState>,
     pub winsocks: HashMap<(String, usize), WinsockState>,
+    pub browsers: HashMap<(String, usize), WebBrowserState>,
     pub pending_accepts: HashMap<i64, TcpStream>,
     pub next_req_id: i64,
 }
@@ -604,6 +606,7 @@ impl Default for NetManager {
         Self {
             inets: HashMap::new(),
             winsocks: HashMap::new(),
+            browsers: HashMap::new(),
             pending_accepts: HashMap::new(),
             next_req_id: 1,
         }

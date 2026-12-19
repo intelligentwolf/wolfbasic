@@ -87,12 +87,22 @@
         "license": "https://wolfbasic.com/license/",
         "author": { "@id": "https://wolfbasic.com/#organization" },
         "publisher": { "@id": "https://wolfbasic.com/#organization" },
-        "description": "A VB6-compatible visual IDE (Wolf Basic Studio), compiler, pure-Rust bytecode VM, two-way data binding runtime, and windowless console application builder.",
+        "description": "A VB6-compatible visual IDE (Wolf Basic Studio), compiler, pure-Rust bytecode VM, WebBrowser & Wolf.* enterprise component suite, two-way data binding runtime, and windowless console application builder.",
         "offers": {
           "@type": "Offer",
           "price": "0",
           "priceCurrency": "GBP"
         }
+      },
+      {
+        "@type": "Service",
+        "@id": "https://wolfbasic.com/#migration-service",
+        "name": "VB6 to Wolf Basic Commercial Migration Service",
+        "serviceType": "Legacy VB6 Application Conversion & Cross-Platform Modernization",
+        "provider": { "@id": "https://wolfbasic.com/#organization" },
+        "url": "https://wolf.uk.com",
+        "areaServed": "Worldwide",
+        "description": "Turnkey engineering service by IntelligentWolf Ltd converting legacy VB6 desktop and enterprise applications into native cross-platform Wolf Basic executables for Windows, macOS, and Linux."
       }
     ]
   }
@@ -162,7 +172,7 @@
           <div class="eyebrow">Built in Rust by IntelligentWolf Ltd</div>
           <h1>Classic VB6 productivity. Native Rust binaries.</h1>
           <p class="hero-lead">
-            <strong>Wolf Basic</strong> brings together <strong>Wolf Basic Studio</strong>, a VB6-compatible compiler, pure-Rust bytecode VM, visual Form Designer, SQLite/MariaDB/REST data binding, and windowless Console applications — compiling into single native executables for Windows, macOS, and Linux.
+            <strong>Wolf Basic</strong> brings together <strong>Wolf Basic Studio</strong>, a VB6-compatible compiler, pure-Rust bytecode VM, visual Form Designer, internet <code>WebBrowser</code> &amp; <code>Wolf.*</code> enterprise components, SQLite/MariaDB/REST data binding, and windowless Console applications — compiling into single native executables for Windows, macOS, and Linux.
           </p>
           <div class="hero-ctas">
             <a class="btn btn-primary" id="hero-download-btn" href="/download/">Download <span id="hero-version-text" class="tabular">v0.4.0</span></a>
@@ -209,6 +219,7 @@
                   <li class="tool-item">Label</li>
                   <li class="tool-item">DataGrid</li>
                   <li class="tool-item">VB.Data</li>
+                  <li class="tool-item">WebBrowser</li>
                   <li class="tool-item">Timer</li>
                   <li class="tool-item">Inet / Winsock</li>
                 </ul>
@@ -318,8 +329,8 @@
         <div class="card-grid-4">
           <article class="card">
             <div class="card-icon" aria-hidden="true">IDE</div>
-            <h3>VB6 Compatibility &amp; Data Binding</h3>
-            <p>Visual Form Designer, <code>.bas</code> modules, <code>.cls</code> classes with <code>WithEvents</code>, grids, <code>Inet</code>/<code>Winsock</code>, and two-way SQLite, MariaDB, REST, JSON &amp; CSV binding.</p>
+            <h3>VB6 Controls, Web &amp; Wolf.* Suite</h3>
+            <p>Visual Form Designer, <code>.bas</code>/<code>.cls</code> OOP with <code>WithEvents</code>, internet <code>WebBrowser</code>, 18 native <code>Wolf.*</code> enterprise components, grids, and two-way SQLite, MariaDB, REST, JSON &amp; CSV binding.</p>
             <div class="pillar-link"><a href="/features/">Explore Features &rarr;</a></div>
           </article>
 
@@ -331,9 +342,9 @@
           </article>
 
           <article class="card">
-            <div class="card-icon" aria-hidden="true">11</div>
+            <div class="card-icon" aria-hidden="true">13</div>
             <h3>Sample Code &amp; Projects</h3>
-            <p>Inspect all 11 complete desktop and console example applications shipped with Wolf Basic Studio, ready to open, run, or compile to standalone binaries.</p>
+            <p>Inspect all 13 complete desktop, web browser, enterprise component, and console example applications shipped with Wolf Basic Studio, ready to run or pack into native binaries.</p>
             <div class="pillar-link"><a href="/examples/">Browse Examples &rarr;</a></div>
           </article>
 
@@ -347,8 +358,50 @@
       </div>
     </section>
 
+    <!-- Commercial VB6-to-Wolf Basic Migration Service -->
+    <section class="section" id="migration-service">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Commercial Migration Service</div>
+          <h2>Have legacy VB6 projects? IntelligentWolf Ltd converts them to Wolf Basic as a service.</h2>
+          <p>Move business-critical VB6 estates off ageing 32-bit runtimes and fragile COM/OCX registrations. IntelligentWolf Ltd's UK engineering team audits, ports, verifies, and packages your existing VB6 applications into fast, self-contained 64-bit Wolf Basic binaries for Windows, macOS, and Linux.</p>
+        </div>
+
+        <div class="card-grid-3">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">01</div>
+            <h3>Codebase Audit &amp; Form Porting</h3>
+            <p>Full migration of <code>.vbp</code> projects, multi-form <code>.frm</code> layouts, <code>.bas</code> modules, <code>.cls</code> classes, <code>WithEvents</code> workflows, and custom ActiveX/OCX dependencies onto Wolf Basic's pure-Rust runtime.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">02</div>
+            <h3>Database, Web &amp; Enterprise Components</h3>
+            <p>Legacy database drivers, embedded browsers, and COM utility libraries mapped cleanly onto bundled SQLite, MariaDB, REST APIs, <code>WebBrowser</code>, and native <code>Wolf.*</code> (<code>WolfHttp</code>, <code>WolfCrypt</code>, <code>WolfJwt</code>, <code>WolfZip</code>, <code>WolfFtp</code>, <code>WolfMailMan</code>) components.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">03</div>
+            <h3>Turnkey Native Executables</h3>
+            <p>Delivered as verified single-binary executables under Wolf Basic's commercial-friendly <code>MIT OR Apache-2.0</code> runtime license — zero external DLLs, zero registry installers, and zero GPL obligations on your proprietary software.</p>
+          </article>
+        </div>
+
+        <div class="card highlight" style="margin-top:24px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
+          <div style="max-width:680px;">
+            <h3>Start a VB6-to-Wolf Basic Migration with IntelligentWolf Ltd</h3>
+            <p style="margin-bottom:0;">Visit our engineering and development portal at <strong>wolf.uk.com</strong> to discuss your VB6 codebase, target platforms, and migration timeline directly with the IntelligentWolf Ltd team.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <a class="btn btn-primary" href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">Enquire at wolf.uk.com &rarr;</a>
+            <a class="btn btn-secondary" href="/features/">Review Compatibility</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- About IntelligentWolf Ltd & Sponsors -->
-    <section class="section" id="about">
+    <section class="section section-alt" id="about">
       <div class="container">
         <div class="section-header">
           <div class="eyebrow">IntelligentWolf Ltd</div>
@@ -366,8 +419,8 @@
           </article>
 
           <article class="card">
-            <h3>wolf.uk.com <span class="badge">Development Site</span></h3>
-            <p>Our engineering &amp; development portal for open-source projects, builds, documentation, and tools.</p>
+            <h3>wolf.uk.com <span class="badge">Development &amp; Migrations</span></h3>
+            <p>Our engineering &amp; development portal for open-source projects, custom Rust builds, and IntelligentWolf Ltd's commercial VB6-to-Wolf Basic conversion service.</p>
             <div class="dl-card-foot">
               <a href="https://wolf.uk.com" target="_blank" rel="noopener noreferrer">wolf.uk.com</a>
             </div>

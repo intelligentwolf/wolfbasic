@@ -119,6 +119,11 @@ impl Parser {
                 self.advance();
                 Ok(s)
             }
+            TokenKind::Keyword(kw) if is_contextual_ident_kw(kw) => {
+                let s = t.lexeme.clone();
+                self.advance();
+                Ok(s)
+            }
             _ => Err(self.err(&t, format!("Expected identifier, found `{}`", t.lexeme))),
         }
     }
@@ -1768,7 +1773,11 @@ impl Parser {
                 self.advance();
                 let inner = self.parse_postfix_expr()?;
                 self.expect_kw(Keyword::Is)?;
-                let ty = self.expect_member_name()?;
+                let mut ty = self.expect_member_name()?;
+                while self.eat_kind(&TokenKind::Dot) {
+                    ty.push('.');
+                    ty.push_str(&self.expect_member_name()?);
+                }
                 Ok(Expr {
                     line,
                     kind: ExprKind::TypeOfIs(Box::new(inner), ty),
@@ -1781,14 +1790,13 @@ impl Parser {
                     kind: ExprKind::Ident(s),
                 })
             }
-            // Keywords that also double as built-in VB6 functions when called with `(` (`Input(...)`, `Write`, etc.)
-            TokenKind::Keyword(kw)
-                if matches!(kw, Keyword::Input | Keyword::Text | Keyword::Binary) =>
-            {
+            // Contextual keywords (`Text`, `Input`, `Output`, `Binary`, `Read`, etc.) valid as identifiers/calls
+            TokenKind::Keyword(kw) if is_contextual_ident_kw(kw) => {
+                let s = tok.lexeme.clone();
                 self.advance();
                 Ok(Expr {
                     line,
-                    kind: ExprKind::Ident(kw.as_str().to_string()),
+                    kind: ExprKind::Ident(s),
                 })
             }
             TokenKind::Dot => {
@@ -1811,4 +1819,23 @@ impl Parser {
             _ => Err(self.err(&tok, format!("Unexpected token `{}` in expression", tok.lexeme))),
         }
     }
+}
+
+fn is_contextual_ident_kw(kw: Keyword) -> bool {
+    matches!(
+        kw,
+        Keyword::Text
+            | Keyword::Binary
+            | Keyword::Compare
+            | Keyword::Base
+            | Keyword::Explicit
+            | Keyword::Input
+            | Keyword::Output
+            | Keyword::Append
+            | Keyword::Random
+            | Keyword::Access
+            | Keyword::Read
+            | Keyword::Shared
+            | Keyword::Lock
+    )
 }

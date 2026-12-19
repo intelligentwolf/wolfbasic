@@ -407,6 +407,20 @@ impl RuntimeControl {
                 props.insert("maxfilesize".to_string(), Variant::Long(256));
                 props.insert("cancelerror".to_string(), Variant::Bool(false));
             }
+            "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => {
+                props.insert("url".to_string(), Variant::String(String::new()));
+                props.insert("locationurl".to_string(), Variant::String("about:blank".to_string()));
+                props.insert("locationname".to_string(), Variant::String("Blank Page".to_string()));
+                props.insert("homeurl".to_string(), Variant::String("https://wolfbasic.com/".to_string()));
+                props.insert("addressbar".to_string(), Variant::Bool(false));
+                props.insert("toolbar".to_string(), Variant::Bool(false));
+                props.insert("statusbar".to_string(), Variant::Bool(true));
+                props.insert("silent".to_string(), Variant::Bool(false));
+                props.insert("offline".to_string(), Variant::Bool(false));
+                props.insert("busy".to_string(), Variant::Bool(false));
+                props.insert("readystate".to_string(), Variant::Long(4));
+                props.insert("statustext".to_string(), Variant::String("Ready".to_string()));
+            }
             "vb.data" | "data" | "msadodclib.adodc" | "adodc" => {
                 props.insert("caption".to_string(), Variant::String(def.name.clone()));
                 props.insert("connect".to_string(), Variant::String(String::new()));
@@ -484,6 +498,7 @@ impl RuntimeControl {
             | "mscomctllib.progressbar" | "progressbar" | "mscomctllib.slider" | "slider" => "value",
             "vb.combobox" | "vb.listbox" => "text",
             "vb.timer" => "enabled",
+            "shdocvwctl.webbrowser" | "shdocvw.webbrowser" | "vb.webbrowser" | "webbrowser" => "locationurl",
             _ => "caption",
         }
     }

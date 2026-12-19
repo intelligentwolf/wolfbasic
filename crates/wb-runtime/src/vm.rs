@@ -1,3 +1,6 @@
+use crate::browser::{
+    NavigationRequest, WebBrowserEvent, WebBrowserState, is_webbrowser_control,
+};
 use crate::data::{DataBackendKind, DataConfig, DataManager, detect_backend};
 use crate::error::RuntimeError;
 use crate::forms::{
@@ -9,6 +12,7 @@ use crate::value::{
     ArrayBounds, ObjectRef, SubCollectionKind, SubItemKind, Variant, VbArray, VbClassInstance,
     VbCollection, VbUdt, coerce_to_type, compare_variants, default_for_type, eval_binary, shared,
 };
+use crate::wolfkit::{WolfComponentKind, try_create_wolf_component};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Seek, Write};
@@ -397,6 +401,29 @@ impl Vm {
                         })
                         .collect();
                     Variant::Array(shared(VbArray::new(bounds, v.ty.clone())))
+                } else if v.is_new
+                    && let VarTypeSpec::Named(ref nm) = v.ty
+                {
+                    if nm.eq_ignore_ascii_case("Collection") {
+                        Variant::Object(Some(ObjectRef::Collection(shared(VbCollection::new()))))
+                    } else if let Some(wc) = try_create_wolf_component(nm) {
+                        Variant::Object(Some(ObjectRef::WolfComponent(wc)))
+                    } else if let Some(udt) = bundle
+                        .udts
+                        .iter()
+                        .find(|u| u.name.eq_ignore_ascii_case(nm))
+                    {
+                        let mut fields = HashMap::new();
+                        for f in &udt.fields {
+                            fields.insert(f.name.to_ascii_lowercase(), default_for_type(&f.ty));
+                        }
+                        Variant::Udt(shared(VbUdt {
+                            type_name: udt.name.clone(),
+                            fields,
+                        }))
+                    } else {
+                        default_for_type(&v.ty)
+                    }
                 } else {
                     default_for_type(&v.ty)
                 };
@@ -519,6 +546,16 @@ impl Vm {
                         .insert(v.name.to_ascii_lowercase(), default_for_type(&v.ty));
                 }
             }
+            for v in &cf.fields {
+                if v.is_new
+                    && let VarTypeSpec::Named(ref nm) = v.ty
+                {
+                    let inst = self.instantiate_type(nm, host)?;
+                    if let Some(rf) = self.form_mut(form_name) {
+                        rf.fields.insert(v.name.to_ascii_lowercase(), inst);
+                    }
+                }
+            }
             let auto_sources: Vec<usize> = self
                 .form(form_name)
                 .map(|f| {
@@ -545,6 +582,56 @@ impl Vm {
             }
             self.fire_form_event(form_name, "Initialize", Vec::new(), host)?;
             self.fire_form_event(form_name, "Load", Vec::new(), host)?;
+
+            let auto_browsers: Vec<(usize, String)> = self
+                .form(form_name)
+                .map(|f| {
+                    let flow = f.name.to_ascii_lowercase();
+                    f.controls
+                        .iter()
+                        .filter_map(|c| {
+                            if !is_webbrowser_control(&c.control_type) {
+                                return None;
+                            }
+                            if self
+                                .net
+                                .browsers
+                                .get(&(flow.clone(), c.id))
+                                .is_some_and(|wb| wb.initial_nav_done)
+                            {
+                                return None;
+                            }
+                            let u = c.get_str("url");
+                            let target = if u.trim().is_empty() {
+                                c.get_str("locationurl")
+                            } else {
+                                u
+                            };
+                            let trimmed = target.trim();
+                            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
+                                None
+                            } else {
+                                Some((c.id, trimmed.to_string()))
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (cid, init_url) in auto_browsers {
+                let _ = self.browser_navigate(
+                    form_name,
+                    cid,
+                    NavigationRequest {
+                        url: init_url,
+                        flags: 0,
+                        target_frame: String::new(),
+                        post_data: None,
+                        headers: String::new(),
+                        record_history: true,
+                    },
+                    host,
+                )?;
+            }
         }
         Ok(())
     }
@@ -869,6 +956,15 @@ impl Vm {
                 {
                     return true;
                 }
+                if is_webbrowser_control(&ty)
+                    && self
+                        .net
+                        .browsers
+                        .get(&(form_low.clone(), c.id))
+                        .is_some_and(|wb| wb.busy)
+                {
+                    return true;
+                }
             }
         }
         false
@@ -896,7 +992,8 @@ impl Vm {
                 if matches!(
                     ty.as_str(),
                     "inetctlsobjects.inet" | "inet" | "mswinsocklib.winsock" | "winsock"
-                ) {
+                ) || is_webbrowser_control(&ty)
+                {
                     net_controls.push((f.name.clone(), c.name.clone(), c.index, c.id, ty));
                 }
             }
@@ -915,6 +1012,17 @@ impl Vm {
                         host,
                     )?;
                 }
+            } else if is_webbrowser_control(&ty) {
+                let events = self
+                    .net
+                    .browsers
+                    .get_mut(&key)
+                    .map(|wb| wb.poll())
+                    .unwrap_or_default();
+                if !events.is_empty() {
+                    self.sync_browser_ctrl_props(&fname, cid);
+                    self.dispatch_browser_events(&fname, cid, &cname, cidx, &events, host)?;
+                }
             } else {
                 let events = {
                     let NetManager {
@@ -931,6 +1039,539 @@ impl Vm {
                 if !events.is_empty() {
                     self.sync_winsock_ctrl_props(&fname, cid);
                     self.dispatch_winsock_events(&fname, &cname, cidx, &events, host)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn browser_state(&self, form_name: &str, ctrl_id: usize) -> Option<&WebBrowserState> {
+        self.net
+            .browsers
+            .get(&(form_name.to_ascii_lowercase(), ctrl_id))
+    }
+
+    pub fn browser_state_mut(&mut self, form_name: &str, ctrl_id: usize) -> &mut WebBrowserState {
+        self.ensure_browser_synced(form_name, ctrl_id);
+        self.net
+            .browsers
+            .entry((form_name.to_ascii_lowercase(), ctrl_id))
+            .or_default()
+    }
+
+    fn ensure_browser_synced(&mut self, form_name: &str, ctrl_id: usize) {
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let already_exists = self.net.browsers.contains_key(&key);
+        let props_snapshot = self
+            .forms
+            .iter()
+            .find(|f| f.name.eq_ignore_ascii_case(form_name))
+            .and_then(|f| f.controls.iter().find(|c| c.id == ctrl_id))
+            .map(|c| {
+                (
+                    c.get_bool("offline", false),
+                    c.get_bool("silent", false),
+                    c.get_bool("addressbar", true),
+                    c.get_bool("statusbar", true),
+                    c.get_str("homeurl"),
+                    c.get_str("url"),
+                )
+            });
+        let wb = self.net.browsers.entry(key).or_default();
+        if let Some((offline, silent, addr_bar, stat_bar, home, design_url)) = props_snapshot {
+            wb.offline = offline;
+            wb.silent = silent;
+            wb.address_bar = addr_bar;
+            wb.status_bar = stat_bar;
+            if !home.trim().is_empty() {
+                wb.home_url = home;
+            }
+            if !already_exists && !design_url.trim().is_empty() {
+                wb.address_input = design_url;
+            }
+        }
+    }
+
+    fn sync_browser_ctrl_props(&mut self, form_name: &str, ctrl_id: usize) {
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let Some(wb) = self.net.browsers.get(&key) else {
+            return;
+        };
+        let loc_url = wb.location_url.clone();
+        let loc_name = wb.location_name.clone();
+        let busy = wb.busy;
+        let ready = wb.ready_state;
+        let status_txt = wb.status_text.clone();
+        if let Some(form) = self.form_mut(form_name)
+            && let Some(ctrl) = form.controls.iter_mut().find(|c| c.id == ctrl_id)
+        {
+            ctrl.props
+                .insert("locationurl".to_string(), Variant::String(loc_url.clone()));
+            ctrl.props
+                .insert("url".to_string(), Variant::String(loc_url));
+            ctrl.props
+                .insert("locationname".to_string(), Variant::String(loc_name));
+            ctrl.props.insert("busy".to_string(), Variant::Bool(busy));
+            ctrl.props
+                .insert("readystate".to_string(), Variant::Long(ready));
+            ctrl.props
+                .insert("statustext".to_string(), Variant::String(status_txt));
+        }
+    }
+
+    pub fn browser_navigate(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        mut req: NavigationRequest,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        let Some((ctrl_name, ctrl_index)) = self.form(form_name).and_then(|f| {
+            f.controls
+                .iter()
+                .find(|c| c.id == ctrl_id)
+                .map(|c| (c.name.clone(), c.index))
+        }) else {
+            return Ok(false);
+        };
+        self.ensure_browser_synced(form_name, ctrl_id);
+
+        if req.flags & 1 != 0 {
+            let mut nw_args = [Variant::Object(None), Variant::Bool(false)];
+            self.fire_control_event_mut(
+                form_name,
+                &ctrl_name,
+                ctrl_index,
+                "NewWindow2",
+                &mut nw_args,
+                host,
+            )?;
+            if nw_args[1].to_bool().unwrap_or(false) {
+                return Ok(false);
+            }
+            if let Variant::Object(Some(ObjectRef::Control {
+                form_name: target_form,
+                control_name: target_ctrl,
+                index: target_idx,
+            })) = &nw_args[0]
+                && let Some(target_cid) = self
+                    .form(target_form)
+                    .and_then(|f| f.find_control_idx(target_ctrl, *target_idx).map(|i| f.controls[i].id))
+            {
+                req.flags &= !1;
+                return self.browser_navigate(target_form, target_cid, req, host);
+            }
+        }
+
+        let p_disp = Variant::Object(Some(ObjectRef::Control {
+            form_name: form_name.to_string(),
+            control_name: ctrl_name.clone(),
+            index: ctrl_index,
+        }));
+        let post_var = match &req.post_data {
+            Some(b) => Variant::String(String::from_utf8_lossy(b).to_string()),
+            None => Variant::Empty,
+        };
+        let mut bn_args = [
+            p_disp,
+            Variant::String(req.url.clone()),
+            Variant::Long(req.flags as i32),
+            Variant::String(req.target_frame.clone()),
+            post_var,
+            Variant::String(req.headers.clone()),
+            Variant::Bool(false),
+        ];
+        self.fire_control_event_mut(
+            form_name,
+            &ctrl_name,
+            ctrl_index,
+            "BeforeNavigate2",
+            &mut bn_args,
+            host,
+        )?;
+        if bn_args[6].to_bool().unwrap_or(false) {
+            return Ok(false);
+        }
+        let updated_url = bn_args[1].to_vb_string();
+        if !updated_url.trim().is_empty() {
+            req.url = updated_url;
+        }
+
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let evs = self.net.browsers.entry(key).or_default().start_navigation(req);
+        self.sync_browser_ctrl_props(form_name, ctrl_id);
+        self.dispatch_browser_events(form_name, ctrl_id, &ctrl_name, ctrl_index, &evs, host)?;
+        Ok(true)
+    }
+
+    pub fn browser_go_back(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        self.ensure_browser_synced(form_name, ctrl_id);
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let prev_pos = self.net.browsers.get(&key).and_then(|wb| wb.history_pos);
+        let Some(target) = self
+            .net
+            .browsers
+            .get_mut(&key)
+            .and_then(|wb| wb.prepare_back_url())
+        else {
+            return Ok(false);
+        };
+        let ok = self.browser_navigate(
+            form_name,
+            ctrl_id,
+            NavigationRequest {
+                url: target,
+                flags: 0,
+                target_frame: String::new(),
+                post_data: None,
+                headers: String::new(),
+                record_history: false,
+            },
+            host,
+        )?;
+        if !ok && let Some(wb) = self.net.browsers.get_mut(&key) {
+            wb.history_pos = prev_pos;
+        }
+        Ok(ok)
+    }
+
+    pub fn browser_go_forward(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        self.ensure_browser_synced(form_name, ctrl_id);
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let prev_pos = self.net.browsers.get(&key).and_then(|wb| wb.history_pos);
+        let Some(target) = self
+            .net
+            .browsers
+            .get_mut(&key)
+            .and_then(|wb| wb.prepare_forward_url())
+        else {
+            return Ok(false);
+        };
+        let ok = self.browser_navigate(
+            form_name,
+            ctrl_id,
+            NavigationRequest {
+                url: target,
+                flags: 0,
+                target_frame: String::new(),
+                post_data: None,
+                headers: String::new(),
+                record_history: false,
+            },
+            host,
+        )?;
+        if !ok && let Some(wb) = self.net.browsers.get_mut(&key) {
+            wb.history_pos = prev_pos;
+        }
+        Ok(ok)
+    }
+
+    pub fn browser_go_home(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        self.ensure_browser_synced(form_name, ctrl_id);
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let home = self
+            .net
+            .browsers
+            .get(&key)
+            .map(|wb| wb.home_url.clone())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "https://wolfbasic.com/".to_string());
+        self.browser_navigate(
+            form_name,
+            ctrl_id,
+            NavigationRequest {
+                url: home,
+                flags: 0,
+                target_frame: String::new(),
+                post_data: None,
+                headers: String::new(),
+                record_history: true,
+            },
+            host,
+        )
+    }
+
+    pub fn browser_go_search(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        self.ensure_browser_synced(form_name, ctrl_id);
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let search = self
+            .net
+            .browsers
+            .get(&key)
+            .map(|wb| wb.search_url.clone())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "https://duckduckgo.com/html/".to_string());
+        self.browser_navigate(
+            form_name,
+            ctrl_id,
+            NavigationRequest {
+                url: search,
+                flags: 0,
+                target_frame: String::new(),
+                post_data: None,
+                headers: String::new(),
+                record_history: true,
+            },
+            host,
+        )
+    }
+
+    pub fn browser_refresh(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        self.ensure_browser_synced(form_name, ctrl_id);
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let cur = self
+            .net
+            .browsers
+            .get(&key)
+            .map(|wb| wb.location_url.clone())
+            .unwrap_or_default();
+        if cur.trim().is_empty() {
+            return Ok(false);
+        }
+        self.browser_navigate(
+            form_name,
+            ctrl_id,
+            NavigationRequest {
+                url: cur,
+                flags: 0,
+                target_frame: String::new(),
+                post_data: None,
+                headers: String::new(),
+                record_history: false,
+            },
+            host,
+        )
+    }
+
+    pub fn browser_stop(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<(), RuntimeError> {
+        let Some((ctrl_name, ctrl_index)) = self.form(form_name).and_then(|f| {
+            f.controls
+                .iter()
+                .find(|c| c.id == ctrl_id)
+                .map(|c| (c.name.clone(), c.index))
+        }) else {
+            return Ok(());
+        };
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let evs = self
+            .net
+            .browsers
+            .get_mut(&key)
+            .map(|wb| wb.stop())
+            .unwrap_or_default();
+        self.sync_browser_ctrl_props(form_name, ctrl_id);
+        if !evs.is_empty() {
+            self.dispatch_browser_events(form_name, ctrl_id, &ctrl_name, ctrl_index, &evs, host)?;
+        }
+        Ok(())
+    }
+
+    pub fn browser_submit_form(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        form_idx: usize,
+        submit_field_idx: Option<usize>,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<bool, RuntimeError> {
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let Some(req) = self
+            .net
+            .browsers
+            .get(&key)
+            .and_then(|wb| wb.build_form_submission(form_idx, submit_field_idx))
+        else {
+            return Ok(false);
+        };
+        self.browser_navigate(form_name, ctrl_id, req, host)
+    }
+
+    pub fn browser_load_html(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        html: &str,
+        base_url: &str,
+        host: &mut dyn RuntimeHost,
+    ) -> Result<(), RuntimeError> {
+        let Some((ctrl_name, ctrl_index)) = self.form(form_name).and_then(|f| {
+            f.controls
+                .iter()
+                .find(|c| c.id == ctrl_id)
+                .map(|c| (c.name.clone(), c.index))
+        }) else {
+            return Ok(());
+        };
+        self.ensure_browser_synced(form_name, ctrl_id);
+        let key = (form_name.to_ascii_lowercase(), ctrl_id);
+        let evs = self
+            .net
+            .browsers
+            .entry(key)
+            .or_default()
+            .load_html(html, base_url, true);
+        self.sync_browser_ctrl_props(form_name, ctrl_id);
+        self.dispatch_browser_events(form_name, ctrl_id, &ctrl_name, ctrl_index, &evs, host)?;
+        Ok(())
+    }
+
+    fn dispatch_browser_events(
+        &mut self,
+        form_name: &str,
+        ctrl_id: usize,
+        control_name: &str,
+        control_index: Option<i64>,
+        events: &[WebBrowserEvent],
+        host: &mut dyn RuntimeHost,
+    ) -> Result<(), RuntimeError> {
+        let p_disp = Variant::Object(Some(ObjectRef::Control {
+            form_name: form_name.to_string(),
+            control_name: control_name.to_string(),
+            index: control_index,
+        }));
+        for ev in events {
+            match ev {
+                WebBrowserEvent::DownloadBegin => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "DownloadBegin",
+                        Vec::new(),
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::DownloadComplete => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "DownloadComplete",
+                        Vec::new(),
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::ProgressChange {
+                    progress,
+                    progress_max,
+                } => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "ProgressChange",
+                        vec![Variant::Long(*progress), Variant::Long(*progress_max)],
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::StatusTextChange(text) => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "StatusTextChange",
+                        vec![Variant::String(text.clone())],
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::TitleChange(text) => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "TitleChange",
+                        vec![Variant::String(text.clone())],
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::CommandStateChange { command, enable } => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "CommandStateChange",
+                        vec![Variant::Long(*command), Variant::Bool(*enable)],
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::NavigateComplete2 { url } => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "NavigateComplete2",
+                        vec![p_disp.clone(), Variant::String(url.clone())],
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::DocumentComplete { url } => {
+                    self.fire_control_event(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "DocumentComplete",
+                        vec![p_disp.clone(), Variant::String(url.clone())],
+                        host,
+                    )?;
+                }
+                WebBrowserEvent::NavigateError {
+                    url,
+                    status_code,
+                    description: _,
+                } => {
+                    let mut ne_args = [
+                        p_disp.clone(),
+                        Variant::String(url.clone()),
+                        Variant::String(String::new()),
+                        Variant::Long(*status_code),
+                        Variant::Bool(false),
+                    ];
+                    self.fire_control_event_mut(
+                        form_name,
+                        control_name,
+                        control_index,
+                        "NavigateError",
+                        &mut ne_args,
+                        host,
+                    )?;
+                    if ne_args[4].to_bool().unwrap_or(false)
+                        && let Some(wb) = self
+                            .net
+                            .browsers
+                            .get_mut(&(form_name.to_ascii_lowercase(), ctrl_id))
+                    {
+                        wb.error_message = None;
+                    }
                 }
             }
         }
@@ -1990,6 +2631,12 @@ impl Vm {
                             Variant::Object(Some(ObjectRef::Class(c))) => {
                                 c.borrow().class_name.eq_ignore_ascii_case(&ty_name)
                             }
+                            Variant::Object(Some(ObjectRef::WolfComponent(wc))) => {
+                                let actual = wc.borrow().class_name();
+                                actual.eq_ignore_ascii_case(&ty_name)
+                                    || try_create_wolf_component(&ty_name)
+                                        .is_some_and(|probe| probe.borrow().class_name() == actual)
+                            }
                             Variant::Object(Some(ObjectRef::Form(_))) => {
                                 ty_name.eq_ignore_ascii_case("Form")
                             }
@@ -2216,11 +2863,25 @@ impl Vm {
                             return Ok(Some(new_frame));
                         }
 
-                        // 3. Built-in stdlib
-                        let coerced_args: Vec<Variant> = args
-                            .into_iter()
-                            .map(|a| self.coerce_value_context(a))
-                            .collect();
+                        // 3. Built-in stdlib & CreateObject
+                        let preserve_obj = name.eq_ignore_ascii_case("typename")
+                            || name.eq_ignore_ascii_case("isobject");
+                        let coerced_args: Vec<Variant> = if preserve_obj {
+                            args
+                        } else {
+                            args.into_iter()
+                                .map(|a| self.coerce_value_context(a))
+                                .collect()
+                        };
+                        if name.eq_ignore_ascii_case("createobject") {
+                            let prog_id = coerced_args
+                                .first()
+                                .map(Variant::to_vb_string)
+                                .unwrap_or_default();
+                            let created = self.instantiate_type(prog_id.trim(), host)?;
+                            stack.push(created);
+                            return Ok(None);
+                        }
                         let mut ctx = VmStdlibCtx { vm: self, host };
                         if let Some(res) = call_builtin(&name, &coerced_args, &mut ctx)? {
                             stack.push(res);
@@ -2823,9 +3484,15 @@ impl Vm {
             Variant::Object(Some(
                 ObjectRef::Control { .. }
                 | ObjectRef::ControlSubItem {
-                    kind: SubItemKind::DataField,
+                    kind:
+                        SubItemKind::DataField
+                        | SubItemKind::WebBody
+                        | SubItemKind::WebElement
+                        | SubItemKind::WebLinkItem
+                        | SubItemKind::WebImageItem,
                     ..
-                },
+                }
+                | ObjectRef::WolfComponent(_),
             )) => self.coerce_value_context(v),
             other => other,
         }
@@ -2855,6 +3522,51 @@ impl Vm {
                     && let Ok(val) = ds.get_field(*item_idx)
                 {
                     return val;
+                }
+            }
+            Variant::Object(Some(ObjectRef::ControlSubItem {
+                form_name,
+                control_id,
+                kind:
+                    kind @ (SubItemKind::WebBody
+                    | SubItemKind::WebElement
+                    | SubItemKind::WebLinkItem
+                    | SubItemKind::WebImageItem),
+                item_idx,
+            })) => {
+                let key = (form_name.to_ascii_lowercase(), *control_id);
+                if let Some(wb) = self.net.browsers.get(&key) {
+                    match kind {
+                        SubItemKind::WebBody => {
+                            return Variant::String(wb.document.body_inner_text.clone());
+                        }
+                        SubItemKind::WebElement => {
+                            if let Some(id) = wb.document.element_order.get(*item_idx)
+                                && let Some(el) =
+                                    wb.document.elements_by_id.get(&id.to_ascii_lowercase())
+                            {
+                                return Variant::String(el.inner_text.clone());
+                            }
+                        }
+                        SubItemKind::WebLinkItem => {
+                            if let Some(lnk) = wb.document.links.get(*item_idx) {
+                                return Variant::String(lnk.href.clone());
+                            }
+                        }
+                        SubItemKind::WebImageItem => {
+                            if let Some(img) = wb.document.images.get(*item_idx) {
+                                return Variant::String(img.src.clone());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Variant::Object(Some(ObjectRef::WolfComponent(inst))) => {
+                if let Ok(guard) = inst.try_borrow()
+                    && let WolfComponentKind::StringBuilder { buf } = &guard.kind
+                {
+                    return Variant::String(buf.clone());
                 }
             }
             _ => {}
@@ -2922,6 +3634,18 @@ impl Vm {
                         kind: SubItemKind::DataField,
                         item_idx: fidx,
                     })));
+                }
+                if matches!(kind, SubCollectionKind::WebLinks | SubCollectionKind::WebImages) {
+                    let wb_key = (form_name.to_ascii_lowercase(), control_id);
+                    let wb = self
+                        .net
+                        .browsers
+                        .get(&wb_key)
+                        .ok_or_else(RuntimeError::object_not_set)?;
+                    let key = args
+                        .first()
+                        .ok_or_else(|| RuntimeError::invalid_proc_call("DOM collection index missing"))?;
+                    return resolve_web_dom_collection_item(wb, &form_name, control_id, kind, key);
                 }
                 let form = self.form(&form_name).ok_or_else(RuntimeError::object_not_set)?;
                 let ctrl = form
@@ -3018,6 +3742,38 @@ impl Vm {
                     })
                     .collect())
             }
+            Variant::Object(Some(ObjectRef::ControlSubCollection {
+                form_name,
+                control_id,
+                kind: kind @ (SubCollectionKind::WebLinks | SubCollectionKind::WebImages),
+            })) => {
+                let wb_key = (form_name.to_ascii_lowercase(), control_id);
+                let len = self
+                    .net
+                    .browsers
+                    .get(&wb_key)
+                    .map(|wb| match kind {
+                        SubCollectionKind::WebLinks => wb.document.links.len(),
+                        SubCollectionKind::WebImages => wb.document.images.len(),
+                        _ => 0,
+                    })
+                    .unwrap_or(0);
+                let item_kind = if kind == SubCollectionKind::WebLinks {
+                    SubItemKind::WebLinkItem
+                } else {
+                    SubItemKind::WebImageItem
+                };
+                Ok((0..len)
+                    .map(|idx| {
+                        Variant::Object(Some(ObjectRef::ControlSubItem {
+                            form_name: form_name.clone(),
+                            control_id,
+                            kind: item_kind,
+                            item_idx: idx,
+                        }))
+                    })
+                    .collect())
+            }
             _ => Err(RuntimeError::type_mismatch("For Each requires collection or array")),
         }
     }
@@ -3027,10 +3783,15 @@ impl Vm {
         ty_name: &str,
         host: &mut dyn RuntimeHost,
     ) -> Result<Variant, RuntimeError> {
-        if ty_name.eq_ignore_ascii_case("Collection") {
+        if ty_name.eq_ignore_ascii_case("Collection")
+            || ty_name.eq_ignore_ascii_case("VBA.Collection")
+        {
             return Ok(Variant::Object(Some(ObjectRef::Collection(shared(
                 VbCollection::new(),
             )))));
+        }
+        if let Some(wc) = try_create_wolf_component(ty_name) {
+            return Ok(Variant::Object(Some(ObjectRef::WolfComponent(wc))));
         }
         if let Some(udt) = self
             .bundle
@@ -3056,7 +3817,14 @@ impl Vm {
         {
             let mut fields = HashMap::new();
             for f in &cls.fields {
-                fields.insert(f.name.to_ascii_lowercase(), default_for_type(&f.ty));
+                let init_v = if f.is_new
+                    && let VarTypeSpec::Named(ref nm) = f.ty
+                {
+                    self.instantiate_type(nm, host)?
+                } else {
+                    default_for_type(&f.ty)
+                };
+                fields.insert(f.name.to_ascii_lowercase(), init_v);
             }
             let instance_id = self.next_instance_id;
             self.next_instance_id += 1;
@@ -3274,6 +4042,7 @@ impl Vm {
                     "Unknown Collection member `{member}`"
                 ))),
             },
+            ObjectRef::WolfComponent(inst) => inst.borrow_mut().call_or_get(member, args),
             ObjectRef::Class(inst) => {
                 let class_name = inst.borrow().class_name.clone();
                 if let Some(pid) = self
@@ -3722,6 +4491,192 @@ impl Vm {
             }
         }
 
+        // WebBrowser (SHDocVwCtl.WebBrowser) internet control
+        if is_webbrowser_control(&ctrl_type) {
+            self.ensure_browser_synced(form_name, ctrl_id);
+            let key = (form_name.to_ascii_lowercase(), ctrl_id);
+            match low.as_str() {
+                "navigate" | "navigate2" => {
+                    let target_url = args.first().map(Variant::to_vb_string).unwrap_or_default();
+                    let flags = args
+                        .get(1)
+                        .filter(|v| !matches!(v, Variant::Missing | Variant::Empty))
+                        .and_then(|v| v.to_i64().ok())
+                        .unwrap_or(0);
+                    let target_frame = args
+                        .get(2)
+                        .filter(|v| !matches!(v, Variant::Missing | Variant::Empty))
+                        .map(Variant::to_vb_string)
+                        .unwrap_or_default();
+                    let post_data = args
+                        .get(3)
+                        .filter(|v| !matches!(v, Variant::Missing | Variant::Empty))
+                        .map(|v| match v {
+                            Variant::Array(arr) => arr
+                                .borrow()
+                                .data
+                                .iter()
+                                .map(|el| (el.to_i64().unwrap_or(0) & 0xFF) as u8)
+                                .collect(),
+                            other => other.to_vb_string().into_bytes(),
+                        })
+                        .filter(|b: &Vec<u8>| !b.is_empty());
+                    let headers = args
+                        .get(4)
+                        .filter(|v| !matches!(v, Variant::Missing | Variant::Empty))
+                        .map(Variant::to_vb_string)
+                        .unwrap_or_default();
+                    let _ = self.browser_navigate(
+                        form_name,
+                        ctrl_id,
+                        NavigationRequest {
+                            url: target_url,
+                            flags,
+                            target_frame,
+                            post_data,
+                            headers,
+                            record_history: true,
+                        },
+                        host,
+                    )?;
+                    return Ok(Variant::Empty);
+                }
+                "goback" => {
+                    let _ = self.browser_go_back(form_name, ctrl_id, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "goforward" => {
+                    let _ = self.browser_go_forward(form_name, ctrl_id, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "gohome" => {
+                    let _ = self.browser_go_home(form_name, ctrl_id, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "gosearch" => {
+                    let _ = self.browser_go_search(form_name, ctrl_id, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "refresh" | "refresh2" => {
+                    let _ = self.browser_refresh(form_name, ctrl_id, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "stop" => {
+                    self.browser_stop(form_name, ctrl_id, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "loadhtml" => {
+                    let html = args.first().map(Variant::to_vb_string).unwrap_or_default();
+                    let base = args
+                        .get(1)
+                        .filter(|v| !matches!(v, Variant::Missing | Variant::Empty))
+                        .map(Variant::to_vb_string)
+                        .unwrap_or_else(|| "about:blank".to_string());
+                    self.browser_load_html(form_name, ctrl_id, &html, &base, host)?;
+                    return Ok(Variant::Empty);
+                }
+                "locationurl" | "url" | "__default__" => {
+                    let u = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.location_url.clone())
+                        .unwrap_or_default();
+                    return Ok(Variant::String(u));
+                }
+                "locationname" => {
+                    let n = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.location_name.clone())
+                        .unwrap_or_default();
+                    return Ok(Variant::String(n));
+                }
+                "busy" => {
+                    let b = self.net.browsers.get(&key).is_some_and(|wb| wb.busy);
+                    return Ok(Variant::Bool(b));
+                }
+                "readystate" => {
+                    let rs = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.ready_state)
+                        .unwrap_or(4);
+                    return Ok(Variant::Long(rs));
+                }
+                "cangoback" => {
+                    let b = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .is_some_and(|wb| wb.can_go_back());
+                    return Ok(Variant::Bool(b));
+                }
+                "cangoforward" => {
+                    let b = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .is_some_and(|wb| wb.can_go_forward());
+                    return Ok(Variant::Bool(b));
+                }
+                "statustext" => {
+                    let s = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.status_text.clone())
+                        .unwrap_or_default();
+                    return Ok(Variant::String(s));
+                }
+                "statuscode" => {
+                    let c = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.status_code)
+                        .unwrap_or(200);
+                    return Ok(Variant::Long(c));
+                }
+                "documenthtml" => {
+                    let h = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.document.raw_html.clone())
+                        .unwrap_or_default();
+                    return Ok(Variant::String(h));
+                }
+                "documenttext" => {
+                    let t = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.document.body_inner_text.clone())
+                        .unwrap_or_default();
+                    return Ok(Variant::String(t));
+                }
+                "document" => {
+                    return Ok(Variant::Object(Some(ObjectRef::ControlSubItem {
+                        form_name: form_name.to_string(),
+                        control_id: ctrl_id,
+                        kind: SubItemKind::WebDocument,
+                        item_idx: 0,
+                    })));
+                }
+                "object" => {
+                    return Ok(Variant::Object(Some(ObjectRef::Control {
+                        form_name: form_name.to_string(),
+                        control_name: control_name.to_string(),
+                        index,
+                    })));
+                }
+                _ => {}
+            }
+        }
+
         // CommonDialog ShowOpen / ShowSave
         if ctrl_type == "mscomdlg.commondialog" || ctrl_type == "commondialog" {
             match low.as_str() {
@@ -4052,6 +5007,29 @@ impl Vm {
                 ))),
             };
         }
+        if matches!(kind, SubCollectionKind::WebLinks | SubCollectionKind::WebImages) {
+            let wb_key = (form_name.to_ascii_lowercase(), control_id);
+            let wb = self.net.browsers.entry(wb_key).or_default();
+            return match low.as_str() {
+                "length" | "count" => {
+                    let n = if kind == SubCollectionKind::WebLinks {
+                        wb.document.links.len()
+                    } else {
+                        wb.document.images.len()
+                    };
+                    Ok(Variant::Long(n as i32))
+                }
+                "item" => {
+                    let key = args
+                        .first()
+                        .ok_or_else(|| RuntimeError::invalid_proc_call("DOM collection index missing"))?;
+                    resolve_web_dom_collection_item(wb, form_name, control_id, kind, key)
+                }
+                _ => Err(RuntimeError::invalid_proc_call(format!(
+                    "Unknown DOM collection member `{member}`"
+                ))),
+            };
+        }
         let form = self
             .form_mut(form_name)
             .ok_or_else(RuntimeError::object_not_set)?;
@@ -4070,7 +5048,9 @@ impl Vm {
                     SubCollectionKind::Tabs => ctrl.tabs.len(),
                     SubCollectionKind::StatusPanels => ctrl.status_panels.len(),
                     SubCollectionKind::DataGridColumns => ctrl.grid.cols,
-                    SubCollectionKind::RecordsetFields => 0,
+                    SubCollectionKind::RecordsetFields
+                    | SubCollectionKind::WebLinks
+                    | SubCollectionKind::WebImages => 0,
                 };
                 Ok(Variant::Long(n as i32))
             }
@@ -4090,7 +5070,10 @@ impl Vm {
                         ctrl.selected_tab = 0;
                     }
                     SubCollectionKind::StatusPanels => ctrl.status_panels.clear(),
-                    SubCollectionKind::DataGridColumns | SubCollectionKind::RecordsetFields => {}
+                    SubCollectionKind::DataGridColumns
+                    | SubCollectionKind::RecordsetFields
+                    | SubCollectionKind::WebLinks
+                    | SubCollectionKind::WebImages => {}
                 }
                 Ok(Variant::Empty)
             }
@@ -4158,9 +5141,12 @@ impl Vm {
                             ctrl.status_panels.len(),
                             |i| &ctrl.status_panels[i].key,
                         )?;
-                        ctrl.status_panels.remove(idx);
+                         ctrl.status_panels.remove(idx);
                     }
-                    SubCollectionKind::DataGridColumns | SubCollectionKind::RecordsetFields => {}
+                    SubCollectionKind::DataGridColumns
+                    | SubCollectionKind::RecordsetFields
+                    | SubCollectionKind::WebLinks
+                    | SubCollectionKind::WebImages => {}
                 }
                 Ok(Variant::Empty)
             }
@@ -4363,7 +5349,10 @@ impl Vm {
                         item_idx: idx,
                     })))
                 }
-                SubCollectionKind::DataGridColumns | SubCollectionKind::RecordsetFields => {
+                SubCollectionKind::DataGridColumns
+                | SubCollectionKind::RecordsetFields
+                | SubCollectionKind::WebLinks
+                | SubCollectionKind::WebImages => {
                     Err(RuntimeError::invalid_proc_call(
                         "Cannot call Add on this collection",
                     ))
@@ -4406,6 +5395,18 @@ impl Vm {
                     "Unknown Field member `{member}`"
                 ))),
             };
+        }
+        if matches!(
+            kind,
+            SubItemKind::WebDocument
+                | SubItemKind::WebBody
+                | SubItemKind::WebElement
+                | SubItemKind::WebLinkItem
+                | SubItemKind::WebImageItem
+        ) {
+            return self.get_web_dom_subitem_member(
+                form_name, control_id, kind, item_idx, member, args, host,
+            );
         }
         let form = self
             .form(form_name)
@@ -4608,7 +5609,303 @@ impl Vm {
                     "Unknown DataGrid Column member `{member}`"
                 ))),
             },
-            SubItemKind::DataRecordset | SubItemKind::DataField => unreachable!(),
+            SubItemKind::DataRecordset
+            | SubItemKind::DataField
+            | SubItemKind::WebDocument
+            | SubItemKind::WebBody
+            | SubItemKind::WebElement
+            | SubItemKind::WebLinkItem
+            | SubItemKind::WebImageItem => unreachable!(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn get_web_dom_subitem_member(
+        &mut self,
+        form_name: &str,
+        control_id: usize,
+        kind: SubItemKind,
+        item_idx: usize,
+        member: &str,
+        args: &[Variant],
+        host: &mut dyn RuntimeHost,
+    ) -> Result<Variant, RuntimeError> {
+        let low = member.to_ascii_lowercase();
+        self.ensure_browser_synced(form_name, control_id);
+        let key = (form_name.to_ascii_lowercase(), control_id);
+
+        match kind {
+            SubItemKind::WebDocument => match low.as_str() {
+                "title" => Ok(Variant::String(
+                    self.net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.document.title.clone())
+                        .unwrap_or_default(),
+                )),
+                "url" | "location" => Ok(Variant::String(
+                    self.net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.document.url.clone())
+                        .unwrap_or_default(),
+                )),
+                "domain" => Ok(Variant::String(
+                    self.net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.document.domain.clone())
+                        .unwrap_or_default(),
+                )),
+                "cookie" => Ok(Variant::String(
+                    self.net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.document.cookie.clone())
+                        .unwrap_or_default(),
+                )),
+                "readystate" => {
+                    let rs = self
+                        .net
+                        .browsers
+                        .get(&key)
+                        .map(|wb| wb.ready_state)
+                        .unwrap_or(4);
+                    let txt = match rs {
+                        4 => "complete",
+                        3 => "interactive",
+                        _ => "loading",
+                    };
+                    Ok(Variant::String(txt.to_string()))
+                }
+                "body" => Ok(Variant::Object(Some(ObjectRef::ControlSubItem {
+                    form_name: form_name.to_string(),
+                    control_id,
+                    kind: SubItemKind::WebBody,
+                    item_idx: 0,
+                }))),
+                "documentelement" => Ok(Variant::Object(Some(ObjectRef::ControlSubItem {
+                    form_name: form_name.to_string(),
+                    control_id,
+                    kind: SubItemKind::WebBody,
+                    item_idx: 1,
+                }))),
+                "links" => {
+                    if args.is_empty() {
+                        Ok(Variant::Object(Some(ObjectRef::ControlSubCollection {
+                            form_name: form_name.to_string(),
+                            control_id,
+                            kind: SubCollectionKind::WebLinks,
+                        })))
+                    } else {
+                        let wb = self.net.browsers.entry(key).or_default();
+                        resolve_web_dom_collection_item(
+                            wb,
+                            form_name,
+                            control_id,
+                            SubCollectionKind::WebLinks,
+                            &args[0],
+                        )
+                    }
+                }
+                "images" => {
+                    if args.is_empty() {
+                        Ok(Variant::Object(Some(ObjectRef::ControlSubCollection {
+                            form_name: form_name.to_string(),
+                            control_id,
+                            kind: SubCollectionKind::WebImages,
+                        })))
+                    } else {
+                        let wb = self.net.browsers.entry(key).or_default();
+                        resolve_web_dom_collection_item(
+                            wb,
+                            form_name,
+                            control_id,
+                            SubCollectionKind::WebImages,
+                            &args[0],
+                        )
+                    }
+                }
+                "open" => {
+                    self.net.browsers.entry(key).or_default().document_open();
+                    Ok(Variant::Empty)
+                }
+                "write" | "writeln" => {
+                    let mut chunk = args
+                        .iter()
+                        .map(Variant::to_vb_string)
+                        .collect::<Vec<_>>()
+                        .join("");
+                    if low == "writeln" {
+                        chunk.push('\n');
+                    }
+                    let evs = self
+                        .net
+                        .browsers
+                        .entry(key)
+                        .or_default()
+                        .document_write(&chunk);
+                    self.sync_browser_ctrl_props(form_name, control_id);
+                    if let Some((cname, cidx)) = self.form(form_name).and_then(|f| {
+                        f.controls
+                            .iter()
+                            .find(|c| c.id == control_id)
+                            .map(|c| (c.name.clone(), c.index))
+                    }) {
+                        self.dispatch_browser_events(
+                            form_name, control_id, &cname, cidx, &evs, host,
+                        )?;
+                    }
+                    Ok(Variant::Empty)
+                }
+                "close" => {
+                    let evs = self.net.browsers.entry(key).or_default().document_close();
+                    self.sync_browser_ctrl_props(form_name, control_id);
+                    if !evs.is_empty()
+                        && let Some((cname, cidx)) = self.form(form_name).and_then(|f| {
+                            f.controls
+                                .iter()
+                                .find(|c| c.id == control_id)
+                                .map(|c| (c.name.clone(), c.index))
+                        })
+                    {
+                        self.dispatch_browser_events(
+                            form_name, control_id, &cname, cidx, &evs, host,
+                        )?;
+                    }
+                    Ok(Variant::Empty)
+                }
+                "getelementbyid" => {
+                    let target_id = args.first().map(Variant::to_vb_string).unwrap_or_default();
+                    let found_idx = self.net.browsers.get(&key).and_then(|wb| {
+                        wb.document
+                            .element_order
+                            .iter()
+                            .position(|id| id == &target_id)
+                            .or_else(|| {
+                                wb.document
+                                    .element_order
+                                    .iter()
+                                    .position(|id| id.eq_ignore_ascii_case(&target_id))
+                            })
+                    });
+                    Ok(match found_idx {
+                        Some(idx) => Variant::Object(Some(ObjectRef::ControlSubItem {
+                            form_name: form_name.to_string(),
+                            control_id,
+                            kind: SubItemKind::WebElement,
+                            item_idx: idx,
+                        })),
+                        None => Variant::Object(None),
+                    })
+                }
+                _ => Err(RuntimeError::invalid_proc_call(format!(
+                    "Unknown Document member `{member}`"
+                ))),
+            },
+            SubItemKind::WebBody => {
+                let wb = self.net.browsers.entry(key).or_default();
+                match low.as_str() {
+                    "innertext" | "outertext" | "__default__" => {
+                        Ok(Variant::String(wb.document.body_inner_text.clone()))
+                    }
+                    "innerhtml" => {
+                        if item_idx == 1 {
+                            Ok(Variant::String(wb.document.raw_html.clone()))
+                        } else {
+                            Ok(Variant::String(wb.document.body_inner_html.clone()))
+                        }
+                    }
+                    "outerhtml" => Ok(Variant::String(wb.document.raw_html.clone())),
+                    "tagname" => Ok(Variant::String(
+                        if item_idx == 1 { "HTML" } else { "BODY" }.to_string(),
+                    )),
+                    _ => Err(RuntimeError::invalid_proc_call(format!(
+                        "Unknown HTMLBody member `{member}`"
+                    ))),
+                }
+            }
+            SubItemKind::WebElement => {
+                let wb = self.net.browsers.entry(key).or_default();
+                let id = wb
+                    .document
+                    .element_order
+                    .get(item_idx)
+                    .ok_or_else(RuntimeError::object_not_set)?;
+                let el = wb
+                    .document
+                    .elements_by_id
+                    .get(&id.to_ascii_lowercase())
+                    .ok_or_else(RuntimeError::object_not_set)?;
+                match low.as_str() {
+                    "id" => Ok(Variant::String(el.id.clone())),
+                    "tagname" => Ok(Variant::String(el.tag_name.to_ascii_uppercase())),
+                    "innertext" | "__default__" => Ok(Variant::String(el.inner_text.clone())),
+                    "innerhtml" => Ok(Variant::String(el.inner_html.clone())),
+                    "value" => Ok(Variant::String(
+                        el.attrs.get("value").cloned().unwrap_or_default(),
+                    )),
+                    "href" => Ok(Variant::String(
+                        el.attrs.get("href").cloned().unwrap_or_default(),
+                    )),
+                    "src" => Ok(Variant::String(
+                        el.attrs.get("src").cloned().unwrap_or_default(),
+                    )),
+                    "classname" | "class" => Ok(Variant::String(
+                        el.attrs.get("class").cloned().unwrap_or_default(),
+                    )),
+                    "getattribute" => {
+                        let attr = args
+                            .first()
+                            .map(Variant::to_vb_string)
+                            .unwrap_or_default()
+                            .to_ascii_lowercase();
+                        Ok(Variant::String(
+                            el.attrs.get(&attr).cloned().unwrap_or_default(),
+                        ))
+                    }
+                    _ => Err(RuntimeError::invalid_proc_call(format!(
+                        "Unknown HTMLElement member `{member}`"
+                    ))),
+                }
+            }
+            SubItemKind::WebLinkItem => {
+                let wb = self.net.browsers.entry(key).or_default();
+                let lnk = wb
+                    .document
+                    .links
+                    .get(item_idx)
+                    .ok_or_else(RuntimeError::subscript_out_of_range)?;
+                match low.as_str() {
+                    "href" | "__default__" => Ok(Variant::String(lnk.href.clone())),
+                    "innertext" | "text" => Ok(Variant::String(lnk.text.clone())),
+                    "id" => Ok(Variant::String(lnk.id.clone())),
+                    "tagname" => Ok(Variant::String("A".to_string())),
+                    _ => Err(RuntimeError::invalid_proc_call(format!(
+                        "Unknown HTMLLink member `{member}`"
+                    ))),
+                }
+            }
+            SubItemKind::WebImageItem => {
+                let wb = self.net.browsers.entry(key).or_default();
+                let img = wb
+                    .document
+                    .images
+                    .get(item_idx)
+                    .ok_or_else(RuntimeError::subscript_out_of_range)?;
+                match low.as_str() {
+                    "src" | "__default__" => Ok(Variant::String(img.src.clone())),
+                    "alt" => Ok(Variant::String(img.alt.clone())),
+                    "id" => Ok(Variant::String(img.id.clone())),
+                    "width" => Ok(Variant::Long(img.width.unwrap_or(0) as i32)),
+                    "height" => Ok(Variant::Long(img.height.unwrap_or(0) as i32)),
+                    "tagname" => Ok(Variant::String("IMG".to_string())),
+                    _ => Err(RuntimeError::invalid_proc_call(format!(
+                        "Unknown HTMLImage member `{member}`"
+                    ))),
+                }
+            }
+            _ => unreachable!(),
         }
     }
 
@@ -4662,6 +5959,94 @@ impl Vm {
                     "Cannot assign Field member `{member}`"
                 ))),
             };
+        }
+        if matches!(
+            kind,
+            SubItemKind::WebDocument
+                | SubItemKind::WebBody
+                | SubItemKind::WebElement
+                | SubItemKind::WebLinkItem
+                | SubItemKind::WebImageItem
+        ) {
+            self.ensure_browser_synced(form_name, control_id);
+            let wb_key = (form_name.to_ascii_lowercase(), control_id);
+            let wb = self.net.browsers.entry(wb_key).or_default();
+            let s = clean_val.to_vb_string();
+            match kind {
+                SubItemKind::WebDocument => match low.as_str() {
+                    "title" => {
+                        wb.document.title = s.clone();
+                        wb.location_name = s;
+                    }
+                    "cookie" => wb.document.cookie = s,
+                    _ => {
+                        return Err(RuntimeError::invalid_proc_call(format!(
+                            "Cannot assign Document member `{member}`"
+                        )));
+                    }
+                },
+                SubItemKind::WebBody => match low.as_str() {
+                    "innerhtml" => {
+                        let base = wb.location_url.clone();
+                        let _ = wb.load_html(&s, &base, false);
+                    }
+                    "innertext" => {
+                        let escaped = s
+                            .replace('&', "&amp;")
+                            .replace('<', "&lt;")
+                            .replace('>', "&gt;");
+                        let base = wb.location_url.clone();
+                        let _ = wb.load_html(&format!("<p>{escaped}</p>"), &base, false);
+                    }
+                    _ => {
+                        return Err(RuntimeError::invalid_proc_call(format!(
+                            "Cannot assign HTMLBody member `{member}`"
+                        )));
+                    }
+                },
+                SubItemKind::WebElement => {
+                    let id = wb
+                        .document
+                        .element_order
+                        .get(item_idx)
+                        .cloned()
+                        .ok_or_else(RuntimeError::object_not_set)?;
+                    if let Some(el) = wb.document.elements_by_id.get_mut(&id.to_ascii_lowercase()) {
+                        match low.as_str() {
+                            "innertext" | "__default__" => {
+                                el.inner_text = s.clone();
+                                el.inner_html = s;
+                            }
+                            "innerhtml" => {
+                                el.inner_html = s.clone();
+                                el.inner_text = s;
+                            }
+                            "value" => {
+                                el.attrs.insert("value".to_string(), s.clone());
+                                for form in &mut wb.document.forms {
+                                    for field in &mut form.fields {
+                                        if field.id.eq_ignore_ascii_case(&id) {
+                                            field.value = s.clone();
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                return Err(RuntimeError::invalid_proc_call(format!(
+                                    "Cannot assign HTMLElement member `{member}`"
+                                )));
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    return Err(RuntimeError::invalid_proc_call(format!(
+                        "Cannot assign DOM member `{member}`"
+                    )));
+                }
+            }
+            self.sync_browser_ctrl_props(form_name, control_id);
+            return Ok(());
         }
         let val = clean_val;
         let form = self
@@ -4832,7 +6217,13 @@ impl Vm {
                     )));
                 }
             },
-            SubItemKind::DataRecordset | SubItemKind::DataField => unreachable!(),
+            SubItemKind::DataRecordset
+            | SubItemKind::DataField
+            | SubItemKind::WebDocument
+            | SubItemKind::WebBody
+            | SubItemKind::WebElement
+            | SubItemKind::WebLinkItem
+            | SubItemKind::WebImageItem => unreachable!(),
         }
         Ok(())
     }
@@ -4866,6 +6257,11 @@ impl Vm {
                 if low == "exitcode" {
                     self.exit_code = val.to_long()?;
                 }
+            }
+            ObjectRef::WolfComponent(inst) => {
+                let clean = self.coerce_default_assign(val);
+                inst.borrow_mut().set_prop(member, clean)?;
+                return Ok(());
             }
             ObjectRef::Class(inst) => {
                 let class_name = inst.borrow().class_name.clone();
@@ -5046,6 +6442,21 @@ impl Vm {
                     } else if ctype == "mswinsocklib.winsock" || ctype == "winsock" {
                         let ws = self.net.winsocks.entry((form_name.to_ascii_lowercase(), cid)).or_default();
                         sync_winsock_from_ctrl(ws, &form.controls[cidx]);
+                    } else if is_webbrowser_control(&ctype) {
+                        let wb = self
+                            .net
+                            .browsers
+                            .entry((form_name.to_ascii_lowercase(), cid))
+                            .or_default();
+                        wb.offline = form.controls[cidx].get_bool("offline", wb.offline);
+                        wb.silent = form.controls[cidx].get_bool("silent", wb.silent);
+                        wb.address_bar =
+                            form.controls[cidx].get_bool("addressbar", wb.address_bar);
+                        wb.status_bar = form.controls[cidx].get_bool("statusbar", wb.status_bar);
+                        let h = form.controls[cidx].get_str("homeurl");
+                        if !h.trim().is_empty() {
+                            wb.home_url = h;
+                        }
                     } else if is_data_control(&ctype) {
                         let ds = self.data.sources.entry((form_name.to_ascii_lowercase(), cid)).or_default();
                         ds.config = data_config_from_ctrl(&form.controls[cidx]);
@@ -5076,6 +6487,25 @@ impl Vm {
                             self.in_change_guard.remove(&gk);
                             res?;
                         }
+                    }
+                } else if is_webbrowser_control(&ctrl_type)
+                    && matches!(low.as_str(), "url" | "locationurl" | "__default__")
+                {
+                    let target_url = val.to_vb_string();
+                    if !target_url.trim().is_empty() {
+                        let _ = self.browser_navigate(
+                            &form_name,
+                            ctrl_id,
+                            NavigationRequest {
+                                url: target_url,
+                                flags: 0,
+                                target_frame: String::new(),
+                                post_data: None,
+                                headers: String::new(),
+                                record_history: true,
+                            },
+                            host,
+                        )?;
                     }
                 } else if ctrl_type == "vb.commandbutton"
                     && low == "value"
@@ -5434,12 +6864,69 @@ fn resolve_subcollection_item(
         SubCollectionKind::RecordsetFields => {
             return Err(RuntimeError::invalid_proc_call("Fields indexed via DataSource"));
         }
+        SubCollectionKind::WebLinks | SubCollectionKind::WebImages => {
+            return Err(RuntimeError::invalid_proc_call("DOM collections indexed via WebBrowser"));
+        }
     };
     Ok(Variant::Object(Some(ObjectRef::ControlSubItem {
         form_name: form_name.to_string(),
         control_id: ctrl.id,
         kind: item_kind,
         item_idx,
+    })))
+}
+
+fn resolve_web_dom_collection_item(
+    wb: &WebBrowserState,
+    form_name: &str,
+    control_id: usize,
+    kind: SubCollectionKind,
+    key: &Variant,
+) -> Result<Variant, RuntimeError> {
+    let (len, item_kind) = match kind {
+        SubCollectionKind::WebLinks => (wb.document.links.len(), SubItemKind::WebLinkItem),
+        SubCollectionKind::WebImages => (wb.document.images.len(), SubItemKind::WebImageItem),
+        _ => return Err(RuntimeError::invalid_proc_call("Invalid DOM collection")),
+    };
+    let idx = match key {
+        Variant::String(id_str) => {
+            let found = match kind {
+                SubCollectionKind::WebLinks => wb
+                    .document
+                    .links
+                    .iter()
+                    .position(|l| !l.id.is_empty() && l.id.eq_ignore_ascii_case(id_str)),
+                SubCollectionKind::WebImages => wb
+                    .document
+                    .images
+                    .iter()
+                    .position(|im| !im.id.is_empty() && im.id.eq_ignore_ascii_case(id_str)),
+                _ => None,
+            };
+            if let Some(pos) = found {
+                pos
+            } else if let Ok(n) = id_str.trim().parse::<i64>()
+                && n >= 0
+                && (n as usize) < len
+            {
+                n as usize
+            } else {
+                return Err(RuntimeError::subscript_out_of_range());
+            }
+        }
+        other => {
+            let n = other.to_i64()?;
+            if n < 0 || (n as usize) >= len {
+                return Err(RuntimeError::subscript_out_of_range());
+            }
+            n as usize
+        }
+    };
+    Ok(Variant::Object(Some(ObjectRef::ControlSubItem {
+        form_name: form_name.to_string(),
+        control_id,
+        kind: item_kind,
+        item_idx: idx,
     })))
 }
 

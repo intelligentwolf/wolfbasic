@@ -1,10 +1,15 @@
 use crate::controls::{
     UiEvent, collect_form_input_events, control_rect_in_form, paint_draw_command, render_control,
+    render_webbrowser_runtime,
 };
 use crate::theme::{ThemeMode, WolfTheme, apply_theme, ole_color_to_color32};
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
+use std::collections::HashMap;
 use std::time::Instant;
 use wb_compiler::ProgramBundle;
+use wb_runtime::browser::{
+    ImageSlot, NavigationRequest, WebBrowserState, is_webbrowser_control,
+};
 use wb_runtime::value::{ObjectRef, SubItemKind};
 use wb_runtime::{RuntimeHost, Variant, Vm};
 use wb_syntax::twips_to_px;
@@ -170,6 +175,7 @@ pub struct RuntimeSession {
     pub host: GuiRuntimeHost,
     pub last_tick: Instant,
     pub error_banner: Option<String>,
+    pub browser_textures: HashMap<String, egui::TextureHandle>,
 }
 
 impl RuntimeSession {
@@ -187,6 +193,7 @@ impl RuntimeSession {
             host,
             last_tick: Instant::now(),
             error_banner,
+            browser_textures: HashMap::new(),
         }
     }
 
@@ -200,19 +207,31 @@ impl RuntimeSession {
         if let Err(e) = self.vm.tick_timers(delta_ms, &mut self.host) {
             self.error_banner = Some(e.to_string());
         }
-        let has_async_activity = self.vm.forms.iter().any(|f| {
-            f.loaded
-                && f.controls.iter().any(|c| {
-                    let ty = c.control_type.to_ascii_lowercase();
-                    (ty == "vb.timer"
-                        && c.get_bool("enabled", true)
-                        && c.get_i64("interval", 0) > 0)
-                        || matches!(
-                            ty.as_str(),
-                            "inetctlsobjects.inet" | "inet" | "mswinsocklib.winsock" | "winsock"
-                        )
-                })
+        let has_browser_io = self.vm.net.browsers.values().any(|wb| {
+            wb.busy
+                || wb
+                    .images
+                    .values()
+                    .any(|slot| matches!(slot, ImageSlot::Pending))
         });
+        let has_async_activity = has_browser_io
+            || self.vm.forms.iter().any(|f| {
+                f.loaded
+                    && f.controls.iter().any(|c| {
+                        let ty = c.control_type.to_ascii_lowercase();
+                        (ty == "vb.timer"
+                            && c.get_bool("enabled", true)
+                            && c.get_i64("interval", 0) > 0)
+                            || matches!(
+                                ty.as_str(),
+                                "inetctlsobjects.inet"
+                                    | "inet"
+                                    | "mswinsocklib.winsock"
+                                    | "winsock"
+                            )
+                            || is_webbrowser_control(&ty)
+                    })
+            });
         if has_async_activity {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
@@ -229,23 +248,28 @@ impl RuntimeSession {
         let mut events = Vec::new();
         let mut unload_forms = Vec::new();
 
-        for form in &mut self.vm.forms {
-            if !form.loaded || !form.visible {
-                continue;
-            }
-            let caption = form.get_str("caption");
-            let cw = twips_to_px(form.get_i64("clientwidth", 7200)).max(240.0);
-            let ch = twips_to_px(form.get_i64("clientheight", 4800)).max(160.0);
-            let mut open = true;
-            egui::Window::new(format!("{}##rt_{}", caption, form.name))
-                .open(&mut open)
-                .default_size(Vec2::new(cw + 16.0, ch + 16.0))
-                .resizable(true)
-                .show(ui.ctx(), |ui| {
-                    render_form_client_area(ui, form, theme, &mut events);
-                });
-            if !open {
-                unload_forms.push(form.name.clone());
+        {
+            let Vm { forms, net, .. } = &mut self.vm;
+            let browsers = &mut net.browsers;
+            let textures = &mut self.browser_textures;
+            for form in forms {
+                if !form.loaded || !form.visible {
+                    continue;
+                }
+                let caption = form.get_str("caption");
+                let cw = twips_to_px(form.get_i64("clientwidth", 7200)).max(240.0);
+                let ch = twips_to_px(form.get_i64("clientheight", 4800)).max(160.0);
+                let mut open = true;
+                egui::Window::new(format!("{}##rt_{}", caption, form.name))
+                    .open(&mut open)
+                    .default_size(Vec2::new(cw + 16.0, ch + 16.0))
+                    .resizable(true)
+                    .show(ui.ctx(), |ui| {
+                        render_form_client_area(ui, form, browsers, textures, theme, &mut events);
+                    });
+                if !open {
+                    unload_forms.push(form.name.clone());
+                }
             }
         }
 
@@ -270,44 +294,50 @@ impl RuntimeSession {
             .clone()
             .or_else(|| self.vm.forms.iter().find(|f| f.loaded && f.visible).map(|f| f.name.clone()));
 
-        if let Some(ref pname) = primary_name
-            && let Some(form) = self.vm.form_mut(pname)
-            && form.loaded
-            && form.visible
         {
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(ole_color_to_color32(
-                    form.get_i64("backcolor", -2147483633) as u32,
-                    theme,
-                )))
-                .show(ui, |ui| {
-                    render_form_client_area(ui, form, theme, &mut events);
-                });
-        }
+            let Vm { forms, net, .. } = &mut self.vm;
+            let browsers = &mut net.browsers;
+            let textures = &mut self.browser_textures;
 
-        // Render any secondary forms as sub-windows
-        for form in &mut self.vm.forms {
-            if !form.loaded || !form.visible {
-                continue;
-            }
-            if primary_name
-                .as_ref()
-                .is_some_and(|p| p.eq_ignore_ascii_case(&form.name))
+            if let Some(ref pname) = primary_name
+                && let Some(form) = forms.iter_mut().find(|f| f.name.eq_ignore_ascii_case(pname))
+                && form.loaded
+                && form.visible
             {
-                continue;
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(ole_color_to_color32(
+                        form.get_i64("backcolor", -2147483633) as u32,
+                        theme,
+                    )))
+                    .show(ui, |ui| {
+                        render_form_client_area(ui, form, browsers, textures, theme, &mut events);
+                    });
             }
-            let caption = form.get_str("caption");
-            let cw = twips_to_px(form.get_i64("clientwidth", 7200)).max(240.0);
-            let ch = twips_to_px(form.get_i64("clientheight", 4800)).max(160.0);
-            let mut open = true;
-            egui::Window::new(format!("{}##rt_{}", caption, form.name))
-                .open(&mut open)
-                .default_size(Vec2::new(cw + 16.0, ch + 16.0))
-                .show(ui.ctx(), |ui| {
-                    render_form_client_area(ui, form, theme, &mut events);
-                });
-            if !open {
-                unload_forms.push(form.name.clone());
+
+            // Render any secondary forms as sub-windows
+            for form in forms {
+                if !form.loaded || !form.visible {
+                    continue;
+                }
+                if primary_name
+                    .as_ref()
+                    .is_some_and(|p| p.eq_ignore_ascii_case(&form.name))
+                {
+                    continue;
+                }
+                let caption = form.get_str("caption");
+                let cw = twips_to_px(form.get_i64("clientwidth", 7200)).max(240.0);
+                let ch = twips_to_px(form.get_i64("clientheight", 4800)).max(160.0);
+                let mut open = true;
+                egui::Window::new(format!("{}##rt_{}", caption, form.name))
+                    .open(&mut open)
+                    .default_size(Vec2::new(cw + 16.0, ch + 16.0))
+                    .show(ui.ctx(), |ui| {
+                        render_form_client_area(ui, form, browsers, textures, theme, &mut events);
+                    });
+                if !open {
+                    unload_forms.push(form.name.clone());
+                }
             }
         }
 
@@ -795,6 +825,60 @@ impl RuntimeSession {
                 UiEvent::FormResize { form } => self
                     .vm
                     .fire_form_event(&form, "Resize", Vec::new(), &mut self.host),
+                UiEvent::BrowserNavigate {
+                    form,
+                    control_id,
+                    url,
+                } => self
+                    .vm
+                    .browser_navigate(
+                        &form,
+                        control_id,
+                        NavigationRequest {
+                            url,
+                            flags: 0,
+                            target_frame: String::new(),
+                            post_data: None,
+                            headers: String::new(),
+                            record_history: true,
+                        },
+                        &mut self.host,
+                    )
+                    .map(|_| ()),
+                UiEvent::BrowserBack { form, control_id } => self
+                    .vm
+                    .browser_go_back(&form, control_id, &mut self.host)
+                    .map(|_| ()),
+                UiEvent::BrowserForward { form, control_id } => self
+                    .vm
+                    .browser_go_forward(&form, control_id, &mut self.host)
+                    .map(|_| ()),
+                UiEvent::BrowserRefresh { form, control_id } => self
+                    .vm
+                    .browser_refresh(&form, control_id, &mut self.host)
+                    .map(|_| ()),
+                UiEvent::BrowserStop { form, control_id } => self
+                    .vm
+                    .browser_stop(&form, control_id, &mut self.host),
+                UiEvent::BrowserHome { form, control_id } => self
+                    .vm
+                    .browser_go_home(&form, control_id, &mut self.host)
+                    .map(|_| ()),
+                UiEvent::BrowserSubmitForm {
+                    form,
+                    control_id,
+                    form_idx,
+                    submit_field_idx,
+                } => self
+                    .vm
+                    .browser_submit_form(
+                        &form,
+                        control_id,
+                        form_idx,
+                        submit_field_idx,
+                        &mut self.host,
+                    )
+                    .map(|_| ()),
             };
             if let Err(e) = res {
                 self.error_banner = Some(e.to_string());
@@ -811,6 +895,8 @@ impl RuntimeSession {
 fn render_form_client_area(
     ui: &mut Ui,
     form: &mut wb_runtime::RuntimeForm,
+    browsers: &mut HashMap<(String, usize), WebBrowserState>,
+    browser_textures: &mut HashMap<String, egui::TextureHandle>,
     theme: &WolfTheme,
     events: &mut Vec<UiEvent>,
 ) {
@@ -899,7 +985,22 @@ fn render_form_client_area(
         if ctrl.control_type.eq_ignore_ascii_case("VB.Menu") {
             continue;
         }
-        render_control(ui, &form_name, ctrl, rects[idx], theme, false, events);
+        if is_webbrowser_control(&ctrl.control_type) {
+            let key = (form_name.to_ascii_lowercase(), ctrl.id);
+            let wb = browsers.entry(key).or_default();
+            render_webbrowser_runtime(
+                ui,
+                &form_name,
+                ctrl,
+                wb,
+                browser_textures,
+                rects[idx],
+                theme,
+                events,
+            );
+        } else {
+            render_control(ui, &form_name, ctrl, rects[idx], theme, false, events);
+        }
     }
 }
 
