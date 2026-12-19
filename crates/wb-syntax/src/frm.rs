@@ -101,6 +101,10 @@ impl ControlDef {
     pub fn get_str<'a>(&'a self, key: &str, default: &'a str) -> &'a str {
         self.get_prop(key).and_then(PropValue::as_str).unwrap_or(default)
     }
+
+    pub fn get_i64_ci(&self, key: &str) -> Option<i64> {
+        self.get_prop(key).and_then(PropValue::as_i64)
+    }
 }
 
 /// Parsed `.frm` form layout + extracted code section.
@@ -113,6 +117,118 @@ pub struct FormDef {
     pub attributes: Vec<(String, String)>,
     pub code: String,
     pub code_start_line: usize,
+}
+
+pub type FlatControlMeta = (usize, String, String, Option<i64>, Option<String>);
+
+impl FormDef {
+    /// Returns pre-order flattened control metadata matching `RuntimeForm::from_def`'s traversal:
+    /// `(flat_idx, name, control_type, index_prop, parent_name)`.
+    pub fn flat_controls_meta(&self) -> Vec<FlatControlMeta> {
+        fn walk(
+            defs: &[ControlDef],
+            parent: Option<&str>,
+            next_idx: &mut usize,
+            out: &mut Vec<FlatControlMeta>,
+        ) {
+            for d in defs {
+                let idx = *next_idx;
+                *next_idx += 1;
+                out.push((
+                    idx,
+                    d.name.clone(),
+                    d.control_type.clone(),
+                    d.get_i64_ci("Index"),
+                    parent.map(|s| s.to_string()),
+                ));
+                if !d.children.is_empty() {
+                    walk(&d.children, Some(&d.name), next_idx, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        let mut next_idx = 0usize;
+        walk(&self.controls, None, &mut next_idx, &mut out);
+        out
+    }
+
+    pub fn control_by_flat_idx(&self, target: usize) -> Option<&ControlDef> {
+        fn walk<'a>(defs: &'a [ControlDef], target: usize, cur: &mut usize) -> Option<&'a ControlDef> {
+            for d in defs {
+                if *cur == target {
+                    return Some(d);
+                }
+                *cur += 1;
+                if let Some(found) = walk(&d.children, target, cur) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let mut cur = 0usize;
+        walk(&self.controls, target, &mut cur)
+    }
+
+    pub fn control_by_flat_idx_mut(&mut self, target: usize) -> Option<&mut ControlDef> {
+        fn walk<'a>(
+            defs: &'a mut [ControlDef],
+            target: usize,
+            cur: &mut usize,
+        ) -> Option<&'a mut ControlDef> {
+            for d in defs {
+                if *cur == target {
+                    return Some(d);
+                }
+                *cur += 1;
+                if let Some(found) = walk(&mut d.children, target, cur) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let mut cur = 0usize;
+        walk(&mut self.controls, target, &mut cur)
+    }
+
+    pub fn parent_name_by_flat_idx(&self, target: usize) -> Option<String> {
+        fn walk(
+            defs: &[ControlDef],
+            parent: Option<&str>,
+            target: usize,
+            cur: &mut usize,
+        ) -> Option<Option<String>> {
+            for d in defs {
+                if *cur == target {
+                    return Some(parent.map(|s| s.to_string()));
+                }
+                *cur += 1;
+                if let Some(found) = walk(&d.children, Some(&d.name), target, cur) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let mut cur = 0usize;
+        walk(&self.controls, None, target, &mut cur).flatten()
+    }
+
+    pub fn remove_control_by_flat_idx(&mut self, target: usize) -> bool {
+        fn walk(defs: &mut Vec<ControlDef>, target: usize, cur: &mut usize) -> bool {
+            for i in 0..defs.len() {
+                if *cur == target {
+                    defs.remove(i);
+                    return true;
+                }
+                *cur += 1;
+                if walk(&mut defs[i].children, target, cur) {
+                    return true;
+                }
+            }
+            false
+        }
+        let mut cur = 0usize;
+        walk(&mut self.controls, target, &mut cur)
+    }
 }
 
 impl Default for FormDef {
@@ -369,6 +485,13 @@ fn parse_sub_property_block(
         if line.eq_ignore_ascii_case("EndProperty") {
             *cursor += 1;
             return Ok(props);
+        }
+        if let Some(sub_name) = strip_prefix_ci(line, "BeginProperty ") {
+            let sub_name = sub_name.split('{').next().unwrap_or(sub_name).trim().to_string();
+            *cursor += 1;
+            let sub_props = parse_sub_property_block(lines, cursor, file_name)?;
+            props.insert(sub_name, PropValue::SubProps(sub_props));
+            continue;
         }
         if let Some((k, v)) = line.split_once('=') {
             let key = k.trim().to_string();

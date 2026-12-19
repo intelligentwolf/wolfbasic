@@ -66,12 +66,28 @@ impl Default for InetState {
 }
 
 impl InetState {
-    fn build_agent(timeout_secs: u64) -> ureq::Agent {
-        let cfg = ureq::Agent::config_builder()
+    fn build_agent(timeout_secs: u64, access_type: i64, proxy: &str) -> ureq::Agent {
+        let mut builder = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(timeout_secs.max(1))))
-            .http_status_as_error(false)
-            .build();
-        cfg.into()
+            .http_status_as_error(false);
+        if access_type == 2 && !proxy.trim().is_empty()
+            && let Ok(px) = ureq::Proxy::new(proxy.trim())
+        {
+            builder = builder.proxy(Some(px));
+        }
+        builder.build().into()
+    }
+
+    fn basic_auth_header(user_name: &str, password: &str) -> Option<String> {
+        if user_name.is_empty() {
+            return None;
+        }
+        use base64::Engine as _;
+        let creds = format!("{user_name}:{password}");
+        Some(format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(creds.as_bytes())
+        ))
     }
 
     fn effective_url(&self, override_url: Option<&str>) -> String {
@@ -99,8 +115,12 @@ impl InetState {
         self.still_executing = true;
         self.chunk_cursor = 0;
 
-        let agent = Self::build_agent(self.timeout_secs);
-        match agent.get(&target).call() {
+        let agent = Self::build_agent(self.timeout_secs, self.access_type, &self.proxy);
+        let mut req = agent.get(&target);
+        if let Some(auth) = Self::basic_auth_header(&self.user_name, &self.password) {
+            req = req.header("Authorization", &auth);
+        }
+        match req.call() {
             Ok(mut resp) => {
                 let status = resp.status().as_u16() as i64;
                 let mut headers = HashMap::new();
@@ -153,19 +173,28 @@ impl InetState {
 
         let op = operation.unwrap_or("GET").trim().to_ascii_uppercase();
         let timeout_secs = self.timeout_secs;
+        let access_type = self.access_type;
+        let proxy = self.proxy.clone();
+        let basic_auth = Self::basic_auth_header(&self.user_name, &self.password);
         let (tx, rx) = mpsc::channel();
         self.pending_rx = Some(rx);
 
         std::thread::spawn(move || {
             let _ = tx.send(InetAsyncMsg::State(1)); // icHostResolvingHost
             let _ = tx.send(InetAsyncMsg::State(3)); // icConnecting
-            let agent = Self::build_agent(timeout_secs);
+            let agent = Self::build_agent(timeout_secs, access_type, &proxy);
             let _ = tx.send(InetAsyncMsg::State(5)); // icRequesting
 
             let parsed_headers = parse_header_lines(headers_raw.as_deref().unwrap_or(""));
+            let has_explicit_auth = parsed_headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("authorization"));
             let resp_res = match op.as_str() {
                 "POST" => {
                     let mut req = agent.post(&target);
+                    if !has_explicit_auth && let Some(ref auth) = basic_auth {
+                        req = req.header("Authorization", auth);
+                    }
                     for (k, v) in &parsed_headers {
                         req = req.header(k, v);
                     }
@@ -173,6 +202,9 @@ impl InetState {
                 }
                 "PUT" => {
                     let mut req = agent.put(&target);
+                    if !has_explicit_auth && let Some(ref auth) = basic_auth {
+                        req = req.header("Authorization", auth);
+                    }
                     for (k, v) in &parsed_headers {
                         req = req.header(k, v);
                     }
@@ -180,6 +212,9 @@ impl InetState {
                 }
                 "DELETE" => {
                     let mut req = agent.delete(&target);
+                    if !has_explicit_auth && let Some(ref auth) = basic_auth {
+                        req = req.header("Authorization", auth);
+                    }
                     for (k, v) in &parsed_headers {
                         req = req.header(k, v);
                     }
@@ -187,6 +222,9 @@ impl InetState {
                 }
                 "HEAD" => {
                     let mut req = agent.head(&target);
+                    if !has_explicit_auth && let Some(ref auth) = basic_auth {
+                        req = req.header("Authorization", auth);
+                    }
                     for (k, v) in &parsed_headers {
                         req = req.header(k, v);
                     }
@@ -194,6 +232,9 @@ impl InetState {
                 }
                 _ => {
                     let mut req = agent.get(&target);
+                    if !has_explicit_auth && let Some(ref auth) = basic_auth {
+                        req = req.header("Authorization", auth);
+                    }
                     for (k, v) in &parsed_headers {
                         req = req.header(k, v);
                     }

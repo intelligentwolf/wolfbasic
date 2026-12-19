@@ -98,7 +98,7 @@ impl PropertiesPanelState {
         &mut self,
         ui: &mut Ui,
         project: &mut IdeProject,
-        selection: &DesignerSelection,
+        selection: &mut DesignerSelection,
         theme: &WolfTheme,
     ) -> Option<usize> {
         let mut jump_line: Option<usize> = None;
@@ -110,6 +110,54 @@ impl PropertiesPanelState {
 
         match project.active.clone() {
             Some(ActiveItem::Form(form_idx)) => {
+                // Object Selector dropdown (Form + all flattened controls including nested children)
+                if let Some(fentry) = project.forms.get(form_idx) {
+                    let flat_meta = fentry.form.flat_controls_meta();
+                    if let DesignerSelection::Control(ci) = *selection
+                        && ci >= flat_meta.len()
+                    {
+                        *selection = DesignerSelection::Form;
+                    }
+                    let sel_label = match *selection {
+                        DesignerSelection::Form => format!("{} (VB.Form)", fentry.form.name),
+                        DesignerSelection::Control(ci) => flat_meta
+                            .get(ci)
+                            .map(|(_, n, ty, idx_opt, _)| match idx_opt {
+                                Some(ix) => format!("{n}({ix}) ({ty})"),
+                                None => format!("{n} ({ty})"),
+                            })
+                            .unwrap_or_else(|| format!("{} (VB.Form)", fentry.form.name)),
+                    };
+                    egui::ComboBox::from_id_salt(("prop_obj_selector", form_idx))
+                        .selected_text(sel_label)
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            let is_form = matches!(*selection, DesignerSelection::Form);
+                            if ui
+                                .selectable_label(is_form, format!("{} (VB.Form)", fentry.form.name))
+                                .clicked()
+                            {
+                                *selection = DesignerSelection::Form;
+                            }
+                            for (fi, name, ty, idx_opt, parent_opt) in &flat_meta {
+                                let indent = if parent_opt.is_some() { "  ↳ " } else { "" };
+                                let lbl = match idx_opt {
+                                    Some(ix) => format!("{indent}{name}({ix}) ({ty})"),
+                                    None => format!("{indent}{name} ({ty})"),
+                                };
+                                if ui
+                                    .selectable_label(
+                                        matches!(*selection, DesignerSelection::Control(c) if c == *fi),
+                                        lbl,
+                                    )
+                                    .clicked()
+                                {
+                                    *selection = DesignerSelection::Control(*fi);
+                                }
+                            }
+                        });
+                }
+
                 if self.tab == InspectorTab::Properties {
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut self.sort_mode, PropSortMode::Alphabetical, "A-Z");
@@ -132,10 +180,10 @@ impl PropertiesPanelState {
                 let entry = project.forms.get(form_idx)?;
 
                 if self.tab == InspectorTab::Events {
-                    let (obj_name, obj_type, is_arr) = match selection {
+                    let (obj_name, obj_type, is_arr) = match *selection {
                         DesignerSelection::Form => (entry.form.name.clone(), "VB.Form".to_string(), false),
                         DesignerSelection::Control(cidx) => {
-                            let Some(ctrl) = entry.form.controls.get(*cidx) else {
+                            let Some(ctrl) = entry.form.control_by_flat_idx(cidx) else {
                                 ui.label("No control selected.");
                                 return None;
                             };
@@ -156,6 +204,29 @@ impl PropertiesPanelState {
                     let evs = events_for_control(&obj_type);
                     let code_snap = entry.form.code.clone();
                     egui::ScrollArea::vertical().id_salt("insp_ev_scroll").show(ui, |ui| {
+                        if evs.is_empty() {
+                            ui.colored_label(
+                                theme.text_secondary,
+                                format!(
+                                    "{obj_type} is a non-visual/graphic component with no direct UI events. Call its methods from Form_Load or another handler."
+                                ),
+                            );
+                            ui.add_space(6.0);
+                            if ui.button("Open Form_Load").clicked()
+                                && let Some(fentry) = project.forms.get_mut(form_idx)
+                            {
+                                let ln = ensure_event_handler_for_type(
+                                    &mut fentry.form.code,
+                                    "Form",
+                                    "VB.Form",
+                                    "Load",
+                                    false,
+                                    None,
+                                );
+                                fentry.dirty = true;
+                                jump_line = Some(ln);
+                            }
+                        }
                         for ev_name in evs {
                             let sig_sub = format!("{target_prefix}_{ev_name}(").to_ascii_lowercase();
                             let defined = code_snap.to_ascii_lowercase().contains(&sig_sub);
@@ -215,12 +286,12 @@ impl PropertiesPanelState {
                 }
 
                 let entry = project.forms.get_mut(form_idx)?;
-                match selection {
+                match *selection {
                     DesignerSelection::Form => {
                         ui.strong(format!("{} (Form)", entry.form.name));
                         ui.separator();
                         let mut name_buf = entry.form.name.clone();
-                        egui::Grid::new("prop_grid_form")
+                        egui::Grid::new(("prop_grid_form", form_idx))
                             .num_columns(2)
                             .striped(true)
                             .show(ui, |ui| {
@@ -241,38 +312,54 @@ impl PropertiesPanelState {
                                 ui.end_row();
                             });
                         let specs = specs_for_type("VB.Form");
-                        if self.edit_specs_panel(
-                            ui,
-                            "prop_grid_form_vals",
-                            &mut entry.form.properties,
-                            &specs,
-                            theme,
-                        ) {
+                        let grid_salt = format!("prop_grid_form_vals_{form_idx}");
+                        if self
+                            .edit_specs_panel(
+                                ui,
+                                &grid_salt,
+                                &mut entry.form.properties,
+                                &specs,
+                                theme,
+                            )
+                            .is_some()
+                        {
                             entry.dirty = true;
                         }
                         self.show_description_footer(ui, &specs, theme);
                     }
                     DesignerSelection::Control(cidx) => {
-                        let ds_names: Vec<String> = entry
-                            .form
-                            .controls
+                        let flat_meta = entry.form.flat_controls_meta();
+                        let ds_names: Vec<String> = flat_meta
                             .iter()
-                            .filter(|c| {
+                            .filter(|(_, _, ty, _, _)| {
                                 matches!(
-                                    c.control_type.to_ascii_lowercase().as_str(),
+                                    ty.to_ascii_lowercase().as_str(),
                                     "vb.data" | "data" | "msadodclib.adodc" | "adodc"
                                 )
                             })
-                            .map(|c| c.name.clone())
+                            .map(|(_, n, _, _, _)| n.clone())
                             .collect();
-                        let Some(ctrl) = entry.form.controls.get_mut(*cidx) else {
+                        let ctrl_parent = entry.form.parent_name_by_flat_idx(cidx);
+                        let sibling_opt_indices: Vec<usize> = flat_meta
+                            .iter()
+                            .filter(|(fi, _, ty, _, p)| {
+                                *fi != cidx
+                                    && ty.eq_ignore_ascii_case("VB.OptionButton")
+                                    && *p == ctrl_parent
+                            })
+                            .map(|(fi, _, _, _, _)| *fi)
+                            .collect();
+                        let Some(ctrl) = entry.form.control_by_flat_idx_mut(cidx) else {
                             ui.label("No control selected.");
                             return None;
                         };
+                        let ctrl_type = ctrl.control_type.clone();
+                        let ctrl_type_low = ctrl_type.to_ascii_lowercase();
+                        let is_tab = is_tab_control_type(&ctrl_type_low);
                         ui.strong(format!("{} ({})", ctrl.name, ctrl.control_type));
                         ui.separator();
                         let mut name_buf = ctrl.name.clone();
-                        egui::Grid::new("prop_grid_ctrl_head")
+                        egui::Grid::new(("prop_grid_ctrl_head", form_idx, cidx))
                             .num_columns(2)
                             .striped(true)
                             .show(ui, |ui| {
@@ -293,7 +380,19 @@ impl PropertiesPanelState {
                                 ui.end_row();
                             });
 
-                        let specs = specs_for_type(&ctrl.control_type);
+                        if is_tab
+                            && render_tabs_editor_card(
+                                ui,
+                                form_idx,
+                                cidx,
+                                &mut ctrl.properties,
+                                theme,
+                            )
+                        {
+                            entry.dirty = true;
+                        }
+
+                        let specs = specs_for_type(&ctrl_type);
                         if specs.iter().any(|s| s.key == "DataSource") && !ds_names.is_empty() {
                             let cur_ds = ctrl
                                 .properties
@@ -305,7 +404,7 @@ impl PropertiesPanelState {
                                 .unwrap_or_default();
                             ui.horizontal(|ui| {
                                 ui.label("Bind DataSource:");
-                                egui::ComboBox::from_id_salt("prop_bind_ds_pick")
+                                egui::ComboBox::from_id_salt(("prop_bind_ds_pick", form_idx, cidx))
                                     .selected_text(if cur_ds.is_empty() { "(None)" } else { &cur_ds })
                                     .show_ui(ui, |ui| {
                                         if ui.selectable_label(cur_ds.is_empty(), "(None)").clicked() {
@@ -328,14 +427,34 @@ impl PropertiesPanelState {
                             });
                         }
 
-                        if self.edit_specs_panel(
+                        let grid_salt = format!("prop_grid_ctrl_{form_idx}_{cidx}");
+                        let changed_key = self.edit_specs_panel(
                             ui,
-                            "prop_grid_ctrl_vals",
+                            &grid_salt,
                             &mut ctrl.properties,
                             &specs,
                             theme,
-                        ) {
+                        );
+                        if let Some(key) = changed_key {
+                            if is_tab {
+                                sync_tab_props_after_edit(&mut ctrl.properties, key);
+                            }
+                            let is_opt_set_true = ctrl_type_low == "vb.optionbutton"
+                                && key.eq_ignore_ascii_case("Value")
+                                && ctrl
+                                    .properties
+                                    .get("Value")
+                                    .and_then(PropValue::as_bool)
+                                    .unwrap_or(false);
                             entry.dirty = true;
+                            if is_opt_set_true {
+                                for sib_idx in sibling_opt_indices {
+                                    if let Some(sib) = entry.form.control_by_flat_idx_mut(sib_idx) {
+                                        sib.properties
+                                            .insert("Value".to_string(), PropValue::Bool(false));
+                                    }
+                                }
+                            }
                         }
                         self.show_description_footer(ui, &specs, theme);
                     }
@@ -439,8 +558,8 @@ impl PropertiesPanelState {
         props: &mut BTreeMap<String, PropValue>,
         specs: &[PropSpec],
         theme: &WolfTheme,
-    ) -> bool {
-        let mut dirty = false;
+    ) -> Option<&'static str> {
+        let mut changed_key: Option<&'static str> = None;
         let filter_low = self.filter_text.trim().to_ascii_lowercase();
         let filtered: Vec<&PropSpec> = specs
             .iter()
@@ -451,7 +570,7 @@ impl PropertiesPanelState {
 
         let scroll_max_h = (ui.available_height() - 68.0).max(120.0);
         egui::ScrollArea::vertical()
-            .id_salt("prop_scroll")
+            .id_salt(("prop_scroll", grid_id))
             .max_height(scroll_max_h)
             .show(ui, |ui| match self.sort_mode {
                 PropSortMode::Alphabetical => {
@@ -463,7 +582,7 @@ impl PropertiesPanelState {
                         .show(ui, |ui| {
                             for spec in alpha {
                                 if self.render_prop_row(ui, grid_id, props, spec, theme) {
-                                    dirty = true;
+                                    changed_key = Some(spec.key);
                                 }
                             }
                         });
@@ -489,7 +608,7 @@ impl PropertiesPanelState {
                                         for spec in cat_items {
                                             if self.render_prop_row(ui, grid_id, props, spec, theme)
                                             {
-                                                dirty = true;
+                                                changed_key = Some(spec.key);
                                             }
                                         }
                                     });
@@ -498,7 +617,7 @@ impl PropertiesPanelState {
                 }
             });
 
-        dirty
+        changed_key
     }
 
     fn render_prop_row(
@@ -546,14 +665,23 @@ impl PropertiesPanelState {
                 }
             }
             PropKind::OptionalInt => {
-                let mut buf = props
+                let buf_id = ui.make_persistent_id(("prop_opt_int_buf", grid_id, spec.key));
+                let canonical = props
                     .get(spec.key)
                     .and_then(PropValue::as_i64)
                     .map(|n| n.to_string())
                     .unwrap_or_default();
+                let mut buf = ui
+                    .data(|d| d.get_temp::<String>(buf_id))
+                    .unwrap_or_else(|| canonical.clone());
                 let resp = ui.text_edit_singleline(&mut buf);
                 if resp.clicked() || resp.has_focus() {
                     self.selected_prop = Some(spec.key.to_string());
+                }
+                if resp.has_focus() {
+                    ui.data_mut(|d| d.insert_temp(buf_id, buf.clone()));
+                } else {
+                    ui.data_mut(|d| d.remove::<String>(buf_id));
                 }
                 if resp.changed() {
                     if buf.trim().is_empty() {
@@ -571,11 +699,16 @@ impl PropertiesPanelState {
                     .and_then(PropValue::as_color)
                     .unwrap_or(default_ole);
                 let mut srgba = ole_color_to_color32(c, theme);
-                let mut hex = format!("&H{c:08X}&");
+                let hex_buf_id = ui.make_persistent_id(("prop_hex_buf", grid_id, spec.key));
+                let canonical = format!("&H{c:08X}&");
+                let mut hex = ui
+                    .data(|d| d.get_temp::<String>(hex_buf_id))
+                    .unwrap_or_else(|| canonical.clone());
                 ui.horizontal(|ui| {
                     if ui.color_edit_button_srgba(&mut srgba).changed() {
                         let encoded = srgba_to_ole_color(srgba);
                         props.insert(spec.key.to_string(), PropValue::HexColor(encoded));
+                        ui.data_mut(|d| d.remove::<String>(hex_buf_id));
                         self.selected_prop = Some(spec.key.to_string());
                         dirty = true;
                     }
@@ -583,6 +716,7 @@ impl PropertiesPanelState {
                         for &(ole, label) in VB_SYSTEM_COLORS {
                             if ui.button(label).clicked() {
                                 props.insert(spec.key.to_string(), PropValue::HexColor(ole));
+                                ui.data_mut(|d| d.remove::<String>(hex_buf_id));
                                 self.selected_prop = Some(spec.key.to_string());
                                 dirty = true;
                                 ui.close();
@@ -594,6 +728,11 @@ impl PropertiesPanelState {
                     );
                     if r.has_focus() || r.clicked() {
                         self.selected_prop = Some(spec.key.to_string());
+                    }
+                    if r.has_focus() {
+                        ui.data_mut(|d| d.insert_temp(hex_buf_id, hex.clone()));
+                    } else {
+                        ui.data_mut(|d| d.remove::<String>(hex_buf_id));
                     }
                     if r.changed() {
                         let trimmed = hex
@@ -788,6 +927,286 @@ impl PropertiesPanelState {
 
 pub fn srgba_to_ole_color(c: Color32) -> u32 {
     (c.r() as u32) | ((c.g() as u32) << 8) | ((c.b() as u32) << 16)
+}
+
+fn is_tab_control_type(low: &str) -> bool {
+    matches!(
+        low,
+        "mscomctllib.tabstrip" | "tabstrip" | "tabdlg.sstab" | "sstab"
+    )
+}
+
+fn read_tab_items_from_props(props: &BTreeMap<String, PropValue>) -> (Vec<(String, String)>, usize) {
+    let mut caps: Vec<String> = props
+        .get("TabCaptions")
+        .and_then(PropValue::as_str)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split('|').map(|p| p.to_string()).collect())
+        .unwrap_or_default();
+    let mut keys: Vec<String> = props
+        .get("TabKeys")
+        .and_then(PropValue::as_str)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split('|').map(|p| p.to_string()).collect())
+        .unwrap_or_default();
+    let mut legacy_count: Option<i64> = None;
+
+    if caps.is_empty() {
+        // Legacy nested VB6 TabStrip: BeginProperty Tabs { BeginProperty Tab1 { Caption = ... Key = ... } }
+        if let Some(PropValue::SubProps(tabs_root)) = props
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("Tabs"))
+            .map(|(_, v)| v)
+        {
+            let mut entries: Vec<(usize, String, String)> = Vec::new();
+            for (tk, tv) in tabs_root {
+                if let PropValue::SubProps(sub) = tv {
+                    let num: usize = tk
+                        .chars()
+                        .filter(|c| c.is_ascii_digit())
+                        .collect::<String>()
+                        .parse()
+                        .unwrap_or(entries.len() + 1);
+                    let cap = sub
+                        .iter()
+                        .find(|(sk, _)| sk.eq_ignore_ascii_case("Caption"))
+                        .and_then(|(_, sv)| sv.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let key = sub
+                        .iter()
+                        .find(|(sk, _)| sk.eq_ignore_ascii_case("Key"))
+                        .and_then(|(_, sv)| sv.as_str())
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| format!("tab{num}"));
+                    entries.push((num, key, cap));
+                }
+            }
+            if !entries.is_empty() {
+                entries.sort_by_key(|(n, _, _)| *n);
+                caps = entries.iter().map(|(_, _, c)| c.clone()).collect();
+                keys = entries.iter().map(|(_, k, _)| k.clone()).collect();
+            }
+        }
+    }
+
+    if caps.is_empty() {
+        // Legacy SSTab: Tabs = N, TabCaption(0) = "...", TabCaption(1) = "..."
+        let mut indexed: Vec<(usize, String)> = Vec::new();
+        for (k, v) in props {
+            let low = k.to_ascii_lowercase();
+            if let Some(rest) = low.strip_prefix("tabcaption(").and_then(|s| s.strip_suffix(')'))
+                && let Ok(idx) = rest.trim().parse::<usize>()
+                && let Some(s) = v.as_str()
+            {
+                indexed.push((idx, s.to_string()));
+            }
+        }
+        if !indexed.is_empty() {
+            indexed.sort_by_key(|(i, _)| *i);
+            let max_idx = indexed.last().map(|(i, _)| i + 1).unwrap_or(0);
+            let total = props
+                .get("Tabs")
+                .and_then(PropValue::as_i64)
+                .map(|n| n.max(max_idx as i64) as usize)
+                .unwrap_or(max_idx);
+            legacy_count = Some(total as i64);
+            caps = (0..total)
+                .map(|i| {
+                    indexed
+                        .iter()
+                        .find(|(idx, _)| *idx == i)
+                        .map(|(_, s)| s.clone())
+                        .unwrap_or_else(|| format!("Tab {}", i + 1))
+                })
+                .collect();
+        } else if let Some(n) = props.get("Tabs").and_then(PropValue::as_i64) {
+            legacy_count = Some(n);
+        }
+    }
+
+    if caps.is_empty() {
+        caps = vec!["Tab 1".to_string(), "Tab 2".to_string()];
+    }
+
+    let count = props
+        .get("TabCount")
+        .and_then(PropValue::as_i64)
+        .or(legacy_count)
+        .unwrap_or(caps.len() as i64)
+        .clamp(1, 64) as usize;
+    let items: Vec<(String, String)> = (0..count)
+        .map(|i| {
+            let cap = caps
+                .get(i)
+                .cloned()
+                .unwrap_or_else(|| format!("Tab {}", i + 1));
+            let key = keys
+                .get(i)
+                .cloned()
+                .filter(|k| !k.is_empty())
+                .unwrap_or_else(|| format!("tab{}", i + 1));
+            (key, cap)
+        })
+        .collect();
+    let active = props
+        .get("Tab")
+        .and_then(PropValue::as_i64)
+        .unwrap_or(0)
+        .max(0) as usize;
+    let clamped = active.min(items.len().saturating_sub(1));
+    (items, clamped)
+}
+
+fn write_tab_items_to_props(
+    props: &mut BTreeMap<String, PropValue>,
+    items: &[(String, String)],
+    active: usize,
+) {
+    let active = active.min(items.len().saturating_sub(1));
+    let caps = items
+        .iter()
+        .map(|(_, c)| c.as_str())
+        .collect::<Vec<_>>()
+        .join("|");
+    let keys = items
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .collect::<Vec<_>>()
+        .join("|");
+    props.insert("TabCaptions".to_string(), PropValue::String(caps));
+    props.insert("TabKeys".to_string(), PropValue::String(keys));
+    props.insert("TabCount".to_string(), PropValue::Int(items.len() as i64));
+    props.insert("Tab".to_string(), PropValue::Int(active as i64));
+}
+
+pub fn sync_tab_props_after_edit(props: &mut BTreeMap<String, PropValue>, changed_key: &str) {
+    if !matches!(changed_key, "Tab" | "TabCount" | "TabCaptions" | "TabKeys") {
+        return;
+    }
+    let mut caps: Vec<String> = props
+        .get("TabCaptions")
+        .and_then(PropValue::as_str)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split('|').map(|p| p.to_string()).collect())
+        .unwrap_or_else(|| vec!["Tab 1".to_string(), "Tab 2".to_string()]);
+    let mut keys: Vec<String> = props
+        .get("TabKeys")
+        .and_then(PropValue::as_str)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split('|').map(|p| p.to_string()).collect())
+        .unwrap_or_default();
+    if changed_key == "TabCount" {
+        let count = props
+            .get("TabCount")
+            .and_then(PropValue::as_i64)
+            .unwrap_or(2)
+            .clamp(1, 64) as usize;
+        while caps.len() < count {
+            caps.push(format!("Tab {}", caps.len() + 1));
+        }
+        caps.truncate(count);
+    } else if caps.is_empty() {
+        caps.push("Tab 1".to_string());
+    }
+    while keys.len() < caps.len() {
+        keys.push(format!("tab{}", keys.len() + 1));
+    }
+    keys.truncate(caps.len());
+    let items: Vec<(String, String)> = keys.into_iter().zip(caps).collect();
+    let active = props
+        .get("Tab")
+        .and_then(PropValue::as_i64)
+        .unwrap_or(0)
+        .max(0) as usize;
+    write_tab_items_to_props(props, &items, active);
+}
+
+fn render_tabs_editor_card(
+    ui: &mut Ui,
+    form_idx: usize,
+    cidx: usize,
+    props: &mut BTreeMap<String, PropValue>,
+    theme: &WolfTheme,
+) -> bool {
+    let mut dirty = false;
+    let (mut items, mut active) = read_tab_items_from_props(props);
+    egui::Frame::new()
+        .fill(theme.recessed_bg)
+        .stroke(Stroke::new(1.0, theme.border))
+        .corner_radius(CornerRadius::same(3))
+        .inner_margin(6.0)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.strong("Tabs Editor");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(items.len() > 1, egui::Button::new("- Remove").small())
+                        .clicked()
+                    {
+                        items.remove(active);
+                        active = active.min(items.len().saturating_sub(1));
+                        write_tab_items_to_props(props, &items, active);
+                        dirty = true;
+                    }
+                    if ui.add_enabled(items.len() < 64, egui::Button::new("+ Add").small()).clicked() {
+                        let next_n = items.len() + 1;
+                        items.push((format!("tab{next_n}"), format!("Tab {next_n}")));
+                        active = items.len() - 1;
+                        write_tab_items_to_props(props, &items, active);
+                        dirty = true;
+                    }
+                });
+            });
+            let sel_text = format!(
+                "{active}: {}",
+                items.get(active).map(|(_, c)| c.as_str()).unwrap_or("")
+            );
+            egui::Grid::new(("tabs_editor_grid", form_idx, cidx))
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Active Tab");
+                    egui::ComboBox::from_id_salt(("tabs_editor_pick", form_idx, cidx))
+                        .selected_text(sel_text)
+                        .width(145.0)
+                        .show_ui(ui, |ui| {
+                            for (i, (_, cap)) in items.iter().enumerate() {
+                                if ui
+                                    .selectable_label(i == active, format!("{i}: {cap}"))
+                                    .clicked()
+                                {
+                                    active = i;
+                                    write_tab_items_to_props(props, &items, active);
+                                    dirty = true;
+                                }
+                            }
+                        });
+                    ui.end_row();
+
+                    let mut edited_tab = false;
+                    if let Some((key_buf, cap_buf)) = items.get_mut(active) {
+                        ui.label("Caption");
+                        if ui.text_edit_singleline(cap_buf).changed() {
+                            edited_tab = true;
+                        }
+                        ui.end_row();
+
+                        ui.label("Key");
+                        if ui.text_edit_singleline(key_buf).changed() {
+                            edited_tab = true;
+                        }
+                        ui.end_row();
+                    }
+                    if edited_tab {
+                        write_tab_items_to_props(props, &items, active);
+                        dirty = true;
+                    }
+                });
+        });
+    ui.add_space(4.0);
+    dirty
 }
 
 fn ensure_font_map(props: &mut BTreeMap<String, PropValue>) -> &mut BTreeMap<String, PropValue> {
@@ -988,6 +1407,7 @@ const SPEC_FILLSTYLE: PropSpec = PropSpec { key: "FillStyle", category: PropCate
 const SPEC_APPEARANCE: PropSpec = PropSpec { key: "Appearance", category: PropCategory::Appearance, kind: PropKind::Enum { default: 1, options: APPEARANCE_OPTS }, description: "Renders flat (0) or 3D beveled (1)." };
 const SPEC_ALIGNMENT: PropSpec = PropSpec { key: "Alignment", category: PropCategory::Appearance, kind: PropKind::Enum { default: 0, options: ALIGNMENT_OPTS }, description: "Horizontal text alignment (0 Left, 1 Right, 2 Center)." };
 const SPEC_BACKSTYLE: PropSpec = PropSpec { key: "BackStyle", category: PropCategory::Appearance, kind: PropKind::Enum { default: 1, options: BACKSTYLE_OPTS }, description: "Transparent (0) or Opaque (1) background." };
+const SPEC_SHAPE_BACKSTYLE: PropSpec = PropSpec { key: "BackStyle", category: PropCategory::Appearance, kind: PropKind::Enum { default: 0, options: BACKSTYLE_OPTS }, description: "Transparent (0) or Opaque (1) background." };
 const SPEC_SIMPLE_BORDER: PropSpec = PropSpec { key: "BorderStyle", category: PropCategory::Appearance, kind: PropKind::Enum { default: 1, options: SIMPLE_BORDER_STYLES }, description: "0 None or 1 Fixed Single border." };
 const SPEC_LABEL_BORDER: PropSpec = PropSpec { key: "BorderStyle", category: PropCategory::Appearance, kind: PropKind::Enum { default: 0, options: SIMPLE_BORDER_STYLES }, description: "0 None or 1 Fixed Single border." };
 
@@ -1170,6 +1590,7 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
         }
         "vb.listbox" => {
             out.extend_from_slice(&[
+                PropSpec { key: "List", category: PropCategory::Data, kind: PropKind::Text, description: "Pipe-separated initial items (e.g. Red|Green|Blue)." },
                 SPEC_BACKCOLOR_WIN,
                 SPEC_FORECOLOR,
                 SPEC_APPEARANCE,
@@ -1187,6 +1608,7 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
         "vb.combobox" => {
             out.extend_from_slice(&[
                 SPEC_TEXT,
+                PropSpec { key: "List", category: PropCategory::Data, kind: PropKind::Text, description: "Pipe-separated dropdown items (e.g. Small|Medium|Large)." },
                 SPEC_DATASOURCE,
                 SPEC_DATAFIELD,
                 SPEC_BACKCOLOR_WIN,
@@ -1220,7 +1642,7 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
         "vb.shape" => {
             out.extend_from_slice(&[
                 PropSpec { key: "Shape", category: PropCategory::Appearance, kind: PropKind::Enum { default: 0, options: SHAPE_OPTS }, description: "Geometric figure (Rectangle, Square, Oval, Circle, Rounded)." },
-                SPEC_BACKSTYLE,
+                SPEC_SHAPE_BACKSTYLE,
                 SPEC_BACKCOLOR,
                 SPEC_BORDERCOLOR,
                 SPEC_BORDERWIDTH,
@@ -1304,6 +1726,8 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
         }
         "mscomctllib.listview" | "listview" => {
             out.extend_from_slice(&[
+                PropSpec { key: "ColumnList", category: PropCategory::Data, kind: PropKind::Text, description: "Pipe-separated column headers (e.g. Name|Role|Status)." },
+                PropSpec { key: "ItemList", category: PropCategory::Data, kind: PropKind::Text, description: "Pipe-separated rows, semicolon-separated cells (e.g. Ada;Admin|Bob;User)." },
                 PropSpec { key: "View", category: PropCategory::Appearance, kind: PropKind::Enum { default: 3, options: VIEW_OPTS }, description: "Display style (0 Icon, 1 SmallIcon, 2 List, 3 Report)." },
                 SPEC_GRIDLINES,
                 PropSpec { key: "FullRowSelect", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "Highlights the full row in Report view." },
@@ -1320,6 +1744,7 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
         }
         "mscomctllib.treeview" | "treeview" => {
             out.extend_from_slice(&[
+                PropSpec { key: "NodeList", category: PropCategory::Data, kind: PropKind::Text, description: "Pipe-separated node paths using '>' for children (e.g. Root>Child1|Root>Child2)." },
                 PropSpec { key: "LineStyle", category: PropCategory::Appearance, kind: PropKind::Enum { default: 1, options: LINESTYLE_OPTS }, description: "0 TreeLines or 1 RootLines." },
                 PropSpec { key: "Indentation", category: PropCategory::Appearance, kind: PropKind::Int { default: 28, speed: 1.0 }, description: "Child node indentation width." },
                 PropSpec { key: "PathSeparator", category: PropCategory::Misc, kind: PropKind::Text, description: "Delimiter returned by Node.FullPath (default \\)." },
@@ -1334,13 +1759,19 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
             push_font_specs(&mut out);
             push_common_visual(&mut out);
         }
-        "mscomctllib.tabstrip" | "tabstrip" => {
+        "mscomctllib.tabstrip" | "tabstrip" | "tabdlg.sstab" | "sstab" => {
             out.extend_from_slice(&[
+                PropSpec { key: "Tab", category: PropCategory::Behavior, kind: PropKind::Int { default: 0, speed: 1.0 }, description: "0-based index of the currently active tab." },
+                PropSpec { key: "TabCount", category: PropCategory::Behavior, kind: PropKind::Int { default: 2, speed: 1.0 }, description: "Total number of tabs (1..64)." },
+                PropSpec { key: "TabCaptions", category: PropCategory::Appearance, kind: PropKind::Text, description: "Pipe-separated tab captions (e.g. General|Network|Security)." },
                 PropSpec { key: "MultiRow", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Allows tabs to wrap across multiple rows." },
-                PropSpec { key: "Placement", category: PropCategory::Position, kind: PropKind::Enum { default: 0, options: PLACEMENT_OPTS }, description: "Tab strip edge (Top, Bottom, Left, Right)." },
+                PropSpec { key: "Placement", category: PropCategory::Position, kind: PropKind::Enum { default: 0, options: PLACEMENT_OPTS }, description: "Tab strip edge (0 Top, 1 Bottom, 2 Left, 3 Right)." },
                 PropSpec { key: "Style", category: PropCategory::Appearance, kind: PropKind::Enum { default: 0, options: &[(0, "Tabs"), (1, "Buttons"), (2, "FlatButtons")] }, description: "Visual tab appearance." },
-                PropSpec { key: "TabFixedWidth", category: PropCategory::Position, kind: PropKind::Int { default: 0, speed: 15.0 }, description: "Fixed tab width when non-zero." },
-                PropSpec { key: "TabFixedHeight", category: PropCategory::Position, kind: PropKind::Int { default: 0, speed: 15.0 }, description: "Fixed tab height when non-zero." },
+                PropSpec { key: "TabFixedWidth", category: PropCategory::Position, kind: PropKind::Int { default: 0, speed: 15.0 }, description: "Fixed tab width in twips when non-zero." },
+                PropSpec { key: "TabFixedHeight", category: PropCategory::Position, kind: PropKind::Int { default: 0, speed: 15.0 }, description: "Fixed tab height in twips when non-zero." },
+                SPEC_BACKCOLOR,
+                SPEC_FORECOLOR,
+                SPEC_APPEARANCE,
             ]);
             push_font_specs(&mut out);
             push_common_visual(&mut out);
@@ -1378,7 +1809,8 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
             out.extend_from_slice(&[
                 PropSpec { key: "Style", category: PropCategory::Appearance, kind: PropKind::Enum { default: 0, options: STATUS_STYLE_OPTS }, description: "0 Normal Panels or 1 SimpleText." },
                 PropSpec { key: "SimpleText", category: PropCategory::Appearance, kind: PropKind::Text, description: "Text displayed when Style = 1 (Simple)." },
-                PropSpec { key: "Align", category: PropCategory::Position, kind: PropKind::Enum { default: 2, options: ALIGN_EDGE_OPTS }, description: "Dock edge on the form (default Bottom)." },
+                PropSpec { key: "PanelTexts", category: PropCategory::Data, kind: PropKind::Text, description: "Pipe-separated panel texts (e.g. Ready|Online|INS)." },
+                PropSpec { key: "Align", category: PropCategory::Position, kind: PropKind::Enum { default: 0, options: ALIGN_EDGE_OPTS }, description: "Dock edge on the form (0 Free, 1 Top, 2 Bottom, 3 Left, 4 Right)." },
             ]);
             push_font_specs(&mut out);
             push_common_visual(&mut out);
@@ -1462,6 +1894,170 @@ pub fn specs_for_type(control_type: &str) -> Vec<PropSpec> {
                 SPEC_TAG,
             ]);
         }
+        "wolf.global" | "wolfkit.global" | "wolfglobal" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "DefaultUtf8", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "Use UTF-8 encoding by default for Wolf.* string operations." },
+                PropSpec { key: "VerboseLogging", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Enable detailed diagnostic logging." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.stringbuilder" | "wolfkit.stringbuilder" | "wolfstringbuilder" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "Text", category: PropCategory::Data, kind: PropKind::Text, description: "Initial UTF-8 buffer content preloaded into Wolf.StringBuilder." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.bindata" | "wolfkit.bindata" | "wolfbindata" => {
+            out.extend_from_slice(&[
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.jsonobject" | "wolfkit.jsonobject" | "wolfjsonobject" | "wolf.json"
+        | "wolf.jsonarray" | "wolfkit.jsonarray" | "wolfjsonarray" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "EmitCompact", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "True for compact single-line JSON output, False for indented pretty JSON." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.crypt" | "wolfkit.crypt" | "wolfcrypt" | "wolf.crypt2" | "wolfcrypt2" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "CryptAlgorithm", category: PropCategory::Behavior, kind: PropKind::StrEnum { default: "aes", options: &["aes"] }, description: "Symmetric cipher algorithm (aes)." },
+                PropSpec { key: "CipherMode", category: PropCategory::Behavior, kind: PropKind::StrEnum { default: "cbc", options: &["cbc", "ecb"] }, description: "Block cipher mode (cbc or ecb)." },
+                PropSpec { key: "KeyLength", category: PropCategory::Behavior, kind: PropKind::Enum { default: 256, options: &[(128, "128-bit"), (192, "192-bit"), (256, "256-bit")] }, description: "AES symmetric key length in bits." },
+                PropSpec { key: "PaddingScheme", category: PropCategory::Behavior, kind: PropKind::Int { default: 0, speed: 1.0 }, description: "PKCS7 padding scheme selector (0 = default)." },
+                PropSpec { key: "EncodingMode", category: PropCategory::Behavior, kind: PropKind::StrEnum { default: "hex", options: &["hex", "hexlower", "base64", "base64url"] }, description: "Encoded output format for hashes, HMACs, and ciphertexts." },
+                PropSpec { key: "HashAlgorithm", category: PropCategory::Behavior, kind: PropKind::StrEnum { default: "sha256", options: &["sha256", "sha384", "sha512", "sha1", "md5"] }, description: "Digest algorithm used by HashStringENC / HmacStringENC." },
+                PropSpec { key: "Charset", category: PropCategory::Behavior, kind: PropKind::Text, description: "Character encoding for string hashing/encryption (default utf-8)." },
+                PropSpec { key: "SecretKeyHex", category: PropCategory::Data, kind: PropKind::Text, description: "Optional initial symmetric encryption key in hexadecimal." },
+                PropSpec { key: "IvHex", category: PropCategory::Data, kind: PropKind::Text, description: "Optional initial 16-byte AES-CBC initialization vector in hex." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.jwt" | "wolfkit.jwt" | "wolfjwt" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "AutoCompact", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "Automatically compact JWT header and payload JSON before signing." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.http" | "wolfkit.http" | "wolfhttp" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "UserAgent", category: PropCategory::Data, kind: PropKind::Text, description: "HTTP User-Agent header sent with requests." },
+                PropSpec { key: "Accept", category: PropCategory::Data, kind: PropKind::Text, description: "Default HTTP Accept header." },
+                PropSpec { key: "AuthToken", category: PropCategory::Data, kind: PropKind::Text, description: "Bearer token automatically sent in Authorization header." },
+                PropSpec { key: "BasicAuth", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Enable HTTP Basic auth using Login and Password." },
+                PropSpec { key: "Login", category: PropCategory::Data, kind: PropKind::Text, description: "HTTP Basic authentication username." },
+                PropSpec { key: "Password", category: PropCategory::Data, kind: PropKind::Text, description: "HTTP Basic authentication password." },
+                PropSpec { key: "ConnectTimeout", category: PropCategory::Behavior, kind: PropKind::Int { default: 30, speed: 1.0 }, description: "Connection timeout in seconds." },
+                PropSpec { key: "ReadTimeout", category: PropCategory::Behavior, kind: PropKind::Int { default: 30, speed: 1.0 }, description: "Response read timeout in seconds." },
+                PropSpec { key: "FollowRedirects", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "Automatically follow HTTP 3xx redirects." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.httprequest" | "wolfkit.httprequest" | "wolfhttprequest" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "HttpVerb", category: PropCategory::Behavior, kind: PropKind::StrEnum { default: "GET", options: HTTP_METHODS }, description: "HTTP method (GET, POST, PUT, PATCH, DELETE)." },
+                PropSpec { key: "Path", category: PropCategory::Data, kind: PropKind::Text, description: "Request path (e.g. /api/v1/items)." },
+                PropSpec { key: "ContentType", category: PropCategory::Data, kind: PropKind::Text, description: "Request Content-Type header." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.zip" | "wolfkit.zip" | "wolfzip" | "wolf.gzip" | "wolfkit.gzip" | "wolfgzip" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "FileName", category: PropCategory::Data, kind: PropKind::Text, description: "Target archive file path." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.csv" | "wolfkit.csv" | "wolfcsv" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "HasColumnNames", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Treat first row as named column headers." },
+                PropSpec { key: "Delimiter", category: PropCategory::Behavior, kind: PropKind::Text, description: "Field separator character (default ',')." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.xml" | "wolfkit.xml" | "wolfxml" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "Tag", category: PropCategory::Data, kind: PropKind::Text, description: "Root XML element tag name." },
+                PropSpec { key: "Content", category: PropCategory::Data, kind: PropKind::Text, description: "Text content of the root XML element." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.ftp" | "wolfkit.ftp" | "wolfftp" | "wolf.ftp2" | "wolfftp2" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "Hostname", category: PropCategory::Data, kind: PropKind::Text, description: "FTP or FTPS server hostname." },
+                PropSpec { key: "Port", category: PropCategory::Data, kind: PropKind::Int { default: 21, speed: 1.0 }, description: "Server TCP port (21 plain/explicit TLS, 990 implicit TLS)." },
+                PropSpec { key: "Username", category: PropCategory::Data, kind: PropKind::Text, description: "Account login username." },
+                PropSpec { key: "Password", category: PropCategory::Data, kind: PropKind::Text, description: "Account login password." },
+                PropSpec { key: "Ssl", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Use implicit FTPS over TLS." },
+                PropSpec { key: "AuthTls", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Upgrade plain connection with explicit AUTH TLS + PROT P." },
+                PropSpec { key: "Passive", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "Use PASV passive data connections." },
+                PropSpec { key: "RemoteDir", category: PropCategory::Data, kind: PropKind::Text, description: "Initial remote working directory." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.mailman" | "wolfkit.mailman" | "wolfmailman" | "wolf.smtp" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "SmtpHost", category: PropCategory::Data, kind: PropKind::Text, description: "SMTP relay hostname." },
+                PropSpec { key: "SmtpPort", category: PropCategory::Data, kind: PropKind::Int { default: 587, speed: 1.0 }, description: "SMTP port (587 STARTTLS, 465 SMTPS, 25 plain)." },
+                PropSpec { key: "SmtpUsername", category: PropCategory::Data, kind: PropKind::Text, description: "SMTP AUTH PLAIN username." },
+                PropSpec { key: "SmtpPassword", category: PropCategory::Data, kind: PropKind::Text, description: "SMTP AUTH PLAIN password." },
+                PropSpec { key: "SmtpSsl", category: PropCategory::Behavior, kind: PropKind::Bool { default: false }, description: "Implicit TLS connection (typically port 465)." },
+                PropSpec { key: "StartTLS", category: PropCategory::Behavior, kind: PropKind::Bool { default: true }, description: "Upgrade plain SMTP connection via STARTTLS." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
+        "wolf.email" | "wolfkit.email" | "wolfemail" => {
+            out.extend_from_slice(&[
+                PropSpec { key: "From", category: PropCategory::Data, kind: PropKind::Text, description: "Sender email address." },
+                PropSpec { key: "To", category: PropCategory::Data, kind: PropKind::Text, description: "Primary recipient email address." },
+                PropSpec { key: "ReplyTo", category: PropCategory::Data, kind: PropKind::Text, description: "Reply-To header address." },
+                PropSpec { key: "Subject", category: PropCategory::Data, kind: PropKind::Text, description: "Email Subject line." },
+                PropSpec { key: "Body", category: PropCategory::Data, kind: PropKind::Text, description: "Plain-text message body." },
+                PropSpec { key: "HtmlBody", category: PropCategory::Data, kind: PropKind::Text, description: "HTML alternative message body." },
+                SPEC_LEFT,
+                SPEC_TOP,
+                SPEC_INDEX,
+                SPEC_TAG,
+            ]);
+        }
         _ => {
             out.extend_from_slice(&[
                 SPEC_CAPTION,
@@ -1536,6 +2132,7 @@ mod tests {
             "MSComctlLib.ListView",
             "MSComctlLib.TreeView",
             "MSComctlLib.TabStrip",
+            "TabDlg.SSTab",
             "MSComctlLib.ProgressBar",
             "MSComctlLib.Slider",
             "MSComctlLib.StatusBar",
@@ -1545,6 +2142,22 @@ mod tests {
             "InetCtlsObjects.Inet",
             "MSWinsockLib.Winsock",
             "MSComDlg.CommonDialog",
+            "Wolf.Http",
+            "Wolf.HttpRequest",
+            "Wolf.Ftp",
+            "Wolf.MailMan",
+            "Wolf.Email",
+            "Wolf.JsonObject",
+            "Wolf.JsonArray",
+            "Wolf.Xml",
+            "Wolf.Csv",
+            "Wolf.StringBuilder",
+            "Wolf.BinData",
+            "Wolf.Global",
+            "Wolf.Crypt",
+            "Wolf.Jwt",
+            "Wolf.Zip",
+            "Wolf.Gzip",
         ];
         for ty in types {
             let specs = specs_for_type(ty);
@@ -1552,6 +2165,94 @@ mod tests {
             for s in &specs {
                 assert!(!s.key.is_empty(), "{ty} has empty property key");
                 assert!(!s.description.is_empty(), "{ty}.{} missing description", s.key);
+            }
+        }
+    }
+
+    #[test]
+    fn tabstrip_property_sync_and_defaults_match_runtime() {
+        let mut props = BTreeMap::new();
+        props.insert("TabCount".to_string(), PropValue::Int(4));
+        sync_tab_props_after_edit(&mut props, "TabCount");
+        assert_eq!(
+            props.get("TabCaptions").and_then(PropValue::as_str),
+            Some("Tab 1|Tab 2|Tab 3|Tab 4")
+        );
+        props.insert("Tab".to_string(), PropValue::Int(99));
+        sync_tab_props_after_edit(&mut props, "Tab");
+        assert_eq!(props.get("Tab").and_then(PropValue::as_i64), Some(3));
+
+        props.insert(
+            "TabCaptions".to_string(),
+            PropValue::String("Home|Settings".to_string()),
+        );
+        sync_tab_props_after_edit(&mut props, "TabCaptions");
+        assert_eq!(props.get("TabCount").and_then(PropValue::as_i64), Some(2));
+        assert_eq!(props.get("Tab").and_then(PropValue::as_i64), Some(1));
+
+        // Verify defaults in specs_for_type align 1:1 with RuntimeControl::from_def
+        let rt_check_types = [
+            "VB.Label",
+            "VB.Shape",
+            "VB.TextBox",
+            "VB.ListBox",
+            "VB.ComboBox",
+            "VB.HScrollBar",
+            "VB.VScrollBar",
+            "MSComctlLib.Slider",
+            "MSComctlLib.TabStrip",
+            "TabDlg.SSTab",
+            "MSComctlLib.StatusBar",
+            "SHDocVwCtl.WebBrowser",
+            "Wolf.Http",
+            "Wolf.HttpRequest",
+            "Wolf.Ftp",
+            "Wolf.MailMan",
+            "Wolf.Email",
+            "Wolf.JsonObject",
+            "Wolf.JsonArray",
+            "Wolf.Xml",
+            "Wolf.Csv",
+            "Wolf.StringBuilder",
+            "Wolf.BinData",
+            "Wolf.Global",
+            "Wolf.Crypt",
+            "Wolf.Jwt",
+            "Wolf.Zip",
+            "Wolf.Gzip",
+        ];
+        for ty in rt_check_types {
+            let def = wb_syntax::ControlDef::new(ty, "ctrl1");
+            let rt = wb_runtime::forms::RuntimeControl::from_def(1, &def, None);
+            for spec in specs_for_type(ty) {
+                let key_low = spec.key.to_ascii_lowercase();
+                match spec.kind {
+                    PropKind::Bool { default } => {
+                        assert_eq!(
+                            rt.get_bool(&key_low, !default),
+                            default,
+                            "{ty}.{} bool default mismatch",
+                            spec.key
+                        );
+                    }
+                    PropKind::Int { default, .. } | PropKind::Enum { default, .. } => {
+                        assert_eq!(
+                            rt.get_i64(&key_low, default + 999),
+                            default,
+                            "{ty}.{} int/enum default mismatch",
+                            spec.key
+                        );
+                    }
+                    PropKind::Color { default_ole } => {
+                        assert_eq!(
+                            rt.get_i64(&key_low, 0) as u32,
+                            default_ole,
+                            "{ty}.{} color default mismatch",
+                            spec.key
+                        );
+                    }
+                    _ => {}
+                }
             }
         }
     }

@@ -70,15 +70,15 @@ Installers, native Linux packages, portable archives, [`SHA256SUMS`](https://git
 
 | Platform | Package | Download | Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows (`x86_64`)** | Setup Installer | [`WolfBasic-0.5.0-windows-x86_64-Setup.exe`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-windows-x86_64-Setup.exe) | NSIS installer (Start Menu, `.vbp` association, optional PATH, uninstaller) |
-| **Windows (`x86_64`)** | Portable Zip | [`wolfbasic-0.5.0-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-windows-x86_64.zip) | Extract and run `wolfbasic.cmd` or `wb-ide.exe` |
-| **macOS Silicon (`arm64`)** | App Bundle `.dmg` | [`WolfBasic-0.5.0-macos-aarch64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-macos-aarch64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
-| **macOS Intel (`x86_64`)** | App Bundle `.dmg` | [`WolfBasic-0.5.0-macos-x86_64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-macos-x86_64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
+| **Windows (`x86_64`)** | Setup Installer | [`WolfBasic-0.5.1-windows-x86_64-Setup.exe`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.1-windows-x86_64-Setup.exe) | NSIS installer (Start Menu, `.vbp` association, optional PATH, uninstaller) |
+| **Windows (`x86_64`)** | Portable Zip | [`wolfbasic-0.5.1-windows-x86_64.zip`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.1-windows-x86_64.zip) | Extract and run `wolfbasic.cmd` or `wb-ide.exe` |
+| **macOS Silicon (`arm64`)** | App Bundle `.dmg` | [`WolfBasic-0.5.1-macos-aarch64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.1-macos-aarch64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
+| **macOS Intel (`x86_64`)** | App Bundle `.dmg` | [`WolfBasic-0.5.1-macos-x86_64.dmg`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.1-macos-x86_64.dmg) | Drag `Wolf Basic Studio.app` to Applications |
 | **Linux (`x86_64`)** | Signed Repo | [`https://wolfbasic.com/linux/setup.sh`](https://wolfbasic.com/linux/setup.sh) | APT (Debian/Ubuntu), DNF (Fedora/RHEL), Zypper (openSUSE), Pacman (Arch) |
-| **Debian / Ubuntu (`amd64`)** | `.deb` Package | [`wolfbasic_0.5.0_amd64.deb`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.5.0_amd64.deb) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
-| **Fedora / RHEL (`x86_64`)** | `.rpm` Package | [`wolfbasic-0.5.0-1.x86_64.rpm`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-1.x86_64.rpm) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
-| **Arch Linux (`x86_64`)** | `.pkg.tar.zst` | [`wolfbasic-0.5.0-1-x86_64.pkg.tar.zst`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-1-x86_64.pkg.tar.zst) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
-| **Linux (`x86_64`)** | Portable Tarball | [`wolfbasic-0.5.0-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-linux-x86_64.tar.gz) | Extract and run `./wolfbasic` |
+| **Debian / Ubuntu (`amd64`)** | `.deb` Package | [`wolfbasic_0.5.1_amd64.deb`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.5.1_amd64.deb) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Fedora / RHEL (`x86_64`)** | `.rpm` Package | [`wolfbasic-0.5.1-1.x86_64.rpm`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.1-1.x86_64.rpm) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Arch Linux (`x86_64`)** | `.pkg.tar.zst` | [`wolfbasic-0.5.1-1-x86_64.pkg.tar.zst`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.1-1-x86_64.pkg.tar.zst) | Installs `/opt/wolfbasic`, `/usr/bin/{wolfbasic,wb}`, desktop icon |
+| **Linux (`x86_64`)** | Portable Tarball | [`wolfbasic-0.5.1-linux-x86_64.tar.gz`](https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.1-linux-x86_64.tar.gz) | Extract and run `./wolfbasic` |
 
 ### Platform Quick Launch
 
@@ -89,16 +89,16 @@ Installers, native Linux packages, portable archives, [`SHA256SUMS`](https://git
   ```
   Or install directly from a downloaded tarball:
   ```bash
-  tar -xzf wolfbasic-0.5.0-linux-x86_64.tar.gz
-  cd wolfbasic-0.5.0-linux-x86_64
+  tar -xzf wolfbasic-0.5.1-linux-x86_64.tar.gz
+  cd wolfbasic-0.5.1-linux-x86_64
   ./wolfbasic
   ```
-- **Windows** — Run `WolfBasic-0.5.0-windows-x86_64-Setup.exe` (adds Start Menu shortcuts, optional `PATH`, `.vbp` association, and `Uninstall.exe`), or extract `wolfbasic-0.5.0-windows-x86_64.zip`:
+- **Windows** — Run `WolfBasic-0.5.1-windows-x86_64-Setup.exe` (adds Start Menu shortcuts, optional `PATH`, `.vbp` association, and `Uninstall.exe`), or extract `wolfbasic-0.5.1-windows-x86_64.zip`:
   ```bat
   wb check examples\data_binding_demo\DataDemo.vbp
   wb build examples\data_binding_demo\DataDemo.vbp -o DataDemo.exe
   ```
-- **macOS** — Open `WolfBasic-0.5.0-macos-aarch64.dmg` (Apple Silicon) or `WolfBasic-0.5.0-macos-x86_64.dmg` (Intel) and drag **Wolf Basic Studio.app** to **Applications**. Since releases use ad-hoc signing rather than Apple notarization, clear quarantine on first launch:
+- **macOS** — Open `WolfBasic-0.5.1-macos-aarch64.dmg` (Apple Silicon) or `WolfBasic-0.5.1-macos-x86_64.dmg` (Intel) and drag **Wolf Basic Studio.app** to **Applications**. Since releases use ad-hoc signing rather than Apple notarization, clear quarantine on first launch:
   ```bash
   xattr -dr com.apple.quarantine "/Applications/Wolf Basic Studio.app"
   open "/Applications/Wolf Basic Studio.app"

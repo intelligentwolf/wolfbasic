@@ -5,6 +5,7 @@ use crate::data::{DataBackendKind, DataConfig, DataManager, detect_backend};
 use crate::error::RuntimeError;
 use crate::forms::{
     DrawCommand, LvColumn, LvItem, RuntimeControl, RuntimeForm, StatusPanelItem, TabItem, TvNode,
+    is_tab_control,
 };
 use crate::net::{NetManager, WinsockEvent};
 use crate::stdlib::{StdlibRuntimeContext, call_builtin};
@@ -3508,6 +3509,12 @@ impl Vm {
                 if let Some(form) = self.form(form_name)
                     && let Some(cidx) = form.find_control_idx(control_name, *index)
                 {
+                    if let Some(ref wc) = form.controls[cidx].wolf_component
+                        && let Ok(guard) = wc.try_borrow()
+                        && let WolfComponentKind::StringBuilder { buf } = &guard.kind
+                    {
+                        return Variant::String(buf.clone());
+                    }
                     return form.controls[cidx].get_prop("__default__");
                 }
             }
@@ -4042,7 +4049,13 @@ impl Vm {
                     "Unknown Collection member `{member}`"
                 ))),
             },
-            ObjectRef::WolfComponent(inst) => inst.borrow_mut().call_or_get(member, args),
+            ObjectRef::WolfComponent(inst) => {
+                let mapped: Vec<Variant> = args
+                    .iter()
+                    .map(|a| self.unwrap_wolf_control_arg(a))
+                    .collect();
+                inst.borrow_mut().call_or_get(member, &mapped)
+            }
             ObjectRef::Class(inst) => {
                 let class_name = inst.borrow().class_name.clone();
                 if let Some(pid) = self
@@ -4229,6 +4242,21 @@ impl Vm {
             .map(|p| p.id)
     }
 
+    fn unwrap_wolf_control_arg(&self, v: &Variant) -> Variant {
+        if let Variant::Object(Some(ObjectRef::Control {
+            form_name,
+            control_name,
+            index,
+        })) = v
+            && let Some(form) = self.form(form_name)
+            && let Some(cidx) = form.find_control_idx(control_name, *index)
+            && let Some(ref wc) = form.controls[cidx].wolf_component
+        {
+            return Variant::Object(Some(ObjectRef::WolfComponent(wc.clone())));
+        }
+        v.clone()
+    }
+
     fn call_or_get_control_member(
         &mut self,
         form_name: &str,
@@ -4239,24 +4267,48 @@ impl Vm {
         host: &mut dyn RuntimeHost,
     ) -> Result<Variant, RuntimeError> {
         let low = member.to_ascii_lowercase();
-        let (ctrl_id, ctrl_type) = {
+        let (ctrl_id, ctrl_type, wolf_comp) = {
             let form = self
                 .form(form_name)
                 .ok_or_else(RuntimeError::object_not_set)?;
             let cidx = form
                 .find_control_idx(control_name, index)
                 .ok_or_else(RuntimeError::object_not_set)?;
-            (form.controls[cidx].id, form.controls[cidx].control_type.to_ascii_lowercase())
+            (
+                form.controls[cidx].id,
+                form.controls[cidx].control_type.to_ascii_lowercase(),
+                form.controls[cidx].wolf_component.clone(),
+            )
         };
+
+        if let Some(wc) = wolf_comp
+            && !matches!(
+                low.as_str(),
+                "name" | "index" | "tag" | "left" | "top" | "width" | "height"
+            )
+        {
+            let mapped: Vec<Variant> = args
+                .iter()
+                .map(|a| self.unwrap_wolf_control_arg(a))
+                .collect();
+            return wc.borrow_mut().call_or_get(member, &mapped);
+        }
 
         // Sub-collection properties on ListView / TreeView / TabStrip / StatusBar / DataGrid
         let sub_kind = match low.as_str() {
-            "listitems" => Some(SubCollectionKind::ListItems),
-            "columnheaders" => Some(SubCollectionKind::ColumnHeaders),
-            "nodes" => Some(SubCollectionKind::TreeNodes),
-            "tabs" => Some(SubCollectionKind::Tabs),
-            "panels" => Some(SubCollectionKind::StatusPanels),
-            "columns" => Some(SubCollectionKind::DataGridColumns),
+            "listitems" | "columnheaders" if ctrl_type.ends_with("listview") => {
+                if low == "listitems" {
+                    Some(SubCollectionKind::ListItems)
+                } else {
+                    Some(SubCollectionKind::ColumnHeaders)
+                }
+            }
+            "nodes" if ctrl_type.ends_with("treeview") => Some(SubCollectionKind::TreeNodes),
+            "tabs" if is_tab_control(&ctrl_type) => Some(SubCollectionKind::Tabs),
+            "panels" if ctrl_type.ends_with("statusbar") => Some(SubCollectionKind::StatusPanels),
+            "columns" if ctrl_type.ends_with("datagrid") => {
+                Some(SubCollectionKind::DataGridColumns)
+            }
             _ => None,
         };
         if let Some(kind) = sub_kind {
@@ -4297,7 +4349,7 @@ impl Vm {
                     None => Variant::Object(None),
                 });
             }
-            if ctrl_type.ends_with("tabstrip") {
+            if is_tab_control(&ctrl_type) {
                 return Ok(if ctrl.selected_tab < ctrl.tabs.len() {
                     Variant::Object(Some(ObjectRef::ControlSubItem {
                         form_name: form_name.to_string(),
@@ -4836,11 +4888,25 @@ impl Vm {
             "additem" => {
                 let item = args.first().map(Variant::to_vb_string).unwrap_or_default();
                 let ctrl = &mut form.controls[cidx];
+                if ctrl.list_selected.len() != ctrl.list_items.len() {
+                    ctrl.list_selected.resize(ctrl.list_items.len(), false);
+                }
                 if let Some(pos) = args.get(1).and_then(|v| v.to_long().ok()) {
                     let p = (pos.max(0) as usize).min(ctrl.list_items.len());
                     ctrl.list_items.insert(p, item);
+                    ctrl.list_selected.insert(p, false);
+                } else if ctrl.get_bool("sorted", false) {
+                    let key_low = item.to_ascii_lowercase();
+                    let pos = ctrl
+                        .list_items
+                        .iter()
+                        .position(|e| e.to_ascii_lowercase() > key_low)
+                        .unwrap_or(ctrl.list_items.len());
+                    ctrl.list_items.insert(pos, item);
+                    ctrl.list_selected.insert(pos, false);
                 } else {
                     ctrl.list_items.push(item);
+                    ctrl.list_selected.push(false);
                 }
                 Ok(Variant::Empty)
             }
@@ -4850,26 +4916,56 @@ impl Vm {
                 if pos < 0 || (pos as usize) >= ctrl.list_items.len() {
                     return Err(RuntimeError::subscript_out_of_range());
                 }
-                ctrl.list_items.remove(pos as usize);
+                let ui = pos as usize;
+                ctrl.list_items.remove(ui);
+                if ui < ctrl.list_selected.len() {
+                    ctrl.list_selected.remove(ui);
+                }
                 Ok(Variant::Empty)
             }
             "clear" => {
                 form.controls[cidx].list_items.clear();
+                form.controls[cidx].list_selected.clear();
                 let _ = form.controls[cidx].set_prop("listindex", Variant::Long(-1));
                 Ok(Variant::Empty)
             }
             "list" => {
+                let ctrl = &form.controls[cidx];
+                if args.is_empty() {
+                    Ok(ctrl.get_prop("list"))
+                } else {
+                    let idx = args[0].to_long()?;
+                    let s = ctrl
+                        .list_items
+                        .get(idx as usize)
+                        .cloned()
+                        .ok_or_else(RuntimeError::subscript_out_of_range)?;
+                    Ok(Variant::String(s))
+                }
+            }
+            "selected" => {
+                let ctrl = &form.controls[cidx];
                 let idx = args
                     .first()
-                    .ok_or_else(|| RuntimeError::invalid_proc_call("List index required"))?
+                    .ok_or_else(|| RuntimeError::invalid_proc_call("Selected index required"))?
                     .to_long()?;
+                if idx < 0 || (idx as usize) >= ctrl.list_items.len() {
+                    return Err(RuntimeError::subscript_out_of_range());
+                }
+                let b = ctrl.list_selected.get(idx as usize).copied().unwrap_or(false);
+                Ok(Variant::Bool(b))
+            }
+            "tabcaption" if is_tab_control(&ctrl_type) => {
                 let ctrl = &form.controls[cidx];
-                let s = ctrl
-                    .list_items
+                let idx = args
+                    .first()
+                    .ok_or_else(|| RuntimeError::invalid_proc_call("TabCaption index required"))?
+                    .to_long()?;
+                let tab = ctrl
+                    .tabs
                     .get(idx as usize)
-                    .cloned()
                     .ok_or_else(RuntimeError::subscript_out_of_range)?;
-                Ok(Variant::String(s))
+                Ok(Variant::String(tab.caption.clone()))
             }
             "setfocus" => {
                 let cid = form.controls[cidx].id;
@@ -5273,6 +5369,7 @@ impl Vm {
                         key,
                         text,
                         expanded: true,
+                        checked: false,
                     });
                     Ok(Variant::Object(Some(ObjectRef::ControlSubItem {
                         form_name: form_name.to_string(),
@@ -5511,6 +5608,7 @@ impl Vm {
                     "text" | "__default__" => Ok(Variant::String(node.text.clone())),
                     "key" => Ok(Variant::String(node.key.clone())),
                     "expanded" => Ok(Variant::Bool(node.expanded)),
+                    "checked" => Ok(Variant::Bool(node.checked)),
                     "selected" => Ok(Variant::Bool(ctrl.tree_view.selected_id == Some(item_idx))),
                     "children" => {
                         let c = ctrl
@@ -5542,7 +5640,9 @@ impl Vm {
                             }
                         }
                         parts.reverse();
-                        Ok(Variant::String(parts.join("\\")))
+                        let sep = ctrl.get_str("pathseparator");
+                        let sep = if sep.is_empty() { "\\" } else { sep.as_str() };
+                        Ok(Variant::String(parts.join(sep)))
                     }
                     "index" => {
                         let pos = ctrl
@@ -6153,6 +6253,7 @@ impl Vm {
                     "text" | "__default__" => node.text = val.to_vb_string(),
                     "key" => node.key = val.to_vb_string(),
                     "expanded" => node.expanded = val.to_bool()?,
+                    "checked" => node.checked = val.to_bool()?,
                     _ => {
                         return Err(RuntimeError::invalid_proc_call(format!(
                             "Cannot assign TreeNode member `{member}`"
@@ -6371,6 +6472,17 @@ impl Vm {
                     let ctype = form.controls[cidx].control_type.to_ascii_lowercase();
                     let ptext = form.controls[cidx].get_str("text");
 
+                    if let Some(ref wc) = form.controls[cidx].wolf_component
+                        && !matches!(
+                            low.as_str(),
+                            "tag" | "left" | "top" | "width" | "height" | "visible" | "enabled"
+                        )
+                    {
+                        wc.borrow_mut().set_prop(member, val.clone())?;
+                        form.controls[cidx].props.insert(low, val);
+                        return Ok(());
+                    }
+
                     if low == "list" && !indices.is_empty() {
                         let pos = indices[0].to_long()? as usize;
                         let ctrl = &mut form.controls[cidx];
@@ -6378,6 +6490,47 @@ impl Vm {
                             return Err(RuntimeError::subscript_out_of_range());
                         }
                         ctrl.list_items[pos] = val.to_vb_string();
+                        return Ok(());
+                    }
+                    if low == "selected" && !indices.is_empty() {
+                        let pos = indices[0].to_long()?;
+                        let ctrl = &mut form.controls[cidx];
+                        if pos < 0 || (pos as usize) >= ctrl.list_items.len() {
+                            return Err(RuntimeError::subscript_out_of_range());
+                        }
+                        let ui = pos as usize;
+                        let b = val.to_bool()?;
+                        if ctrl.list_selected.len() != ctrl.list_items.len() {
+                            ctrl.list_selected.resize(ctrl.list_items.len(), false);
+                        }
+                        if b && ctrl.get_i64("multiselect", 0) == 0 {
+                            ctrl.list_selected.fill(false);
+                        }
+                        ctrl.list_selected[ui] = b;
+                        if b {
+                            ctrl.props
+                                .insert("listindex".to_string(), Variant::Long(pos));
+                            let t = ctrl.list_items[ui].clone();
+                            ctrl.props.insert("text".to_string(), Variant::String(t));
+                        }
+                        return Ok(());
+                    }
+                    if low == "tabcaption" && is_tab_control(&ctype) && !indices.is_empty() {
+                        let pos = indices[0].to_long()?;
+                        let ctrl = &mut form.controls[cidx];
+                        if pos < 0 || (pos as usize) >= ctrl.tabs.len() {
+                            return Err(RuntimeError::subscript_out_of_range());
+                        }
+                        let ui = pos as usize;
+                        ctrl.tabs[ui].caption = val.to_vb_string();
+                        let caps = ctrl
+                            .tabs
+                            .iter()
+                            .map(|t| t.caption.as_str())
+                            .collect::<Vec<_>>()
+                            .join("|");
+                        ctrl.props
+                            .insert("tabcaptions".to_string(), Variant::String(caps));
                         return Ok(());
                     }
                     if low == "textmatrix" && indices.len() >= 2 {

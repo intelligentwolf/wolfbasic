@@ -349,7 +349,11 @@ pub fn try_create_wolf_component(type_or_prog_id: &str) -> Option<Shared<WolfCom
     }))
 }
 
-fn normalize_wolf_type_name(raw: &str) -> Option<&'static str> {
+pub fn is_wolf_component_type(raw: &str) -> bool {
+    normalize_wolf_type_name(raw).is_some()
+}
+
+pub fn normalize_wolf_type_name(raw: &str) -> Option<&'static str> {
     let low = raw.trim().to_ascii_lowercase();
     let short = if let Some(rest) = low.strip_prefix("wolf.") {
         rest
@@ -461,7 +465,7 @@ impl WolfComponentInstance {
 
             WolfComponentKind::StringBuilder { buf } => {
                 let res = match low.as_str() {
-                    "__default__" | "getasstring" => {
+                    "__default__" | "getasstring" | "text" => {
                         let out = buf.clone();
                         self.last_success = true;
                         Variant::String(out)
@@ -1171,6 +1175,8 @@ impl WolfComponentInstance {
                     "encodingmode" => Variant::String(st.encoding_mode.clone()),
                     "hashalgorithm" => Variant::String(st.hash_algorithm.clone()),
                     "charset" => Variant::String(st.charset.clone()),
+                    "secretkeyhex" => Variant::String(encode_bytes(&st.secret_key, "hex")),
+                    "ivhex" => Variant::String(encode_bytes(&st.iv, "hex")),
                     "setencodedkey" => {
                         let k = arg_str(args, 0);
                         let enc = arg_str_or(args, 1, "hex");
@@ -2497,6 +2503,7 @@ impl WolfComponentInstance {
                     "ssl" => Variant::Bool(ftp.ssl),
                     "authtls" => Variant::Bool(ftp.auth_tls),
                     "passive" => Variant::Bool(ftp.passive),
+                    "remotedir" => Variant::String(ftp.remote_dir.clone()),
                     "isconnected" => Variant::Bool(ftp.connected),
                     "connect" => match ftp_run_session(ftp, FtpOp::Noop) {
                         Ok(_) => {
@@ -2670,6 +2677,13 @@ impl WolfComponentInstance {
                     "htmlbody" | "gethtmlbody" => Variant::String(em.html_body.clone()),
                     "from" => Variant::String(em.from.clone()),
                     "replyto" => Variant::String(em.reply_to.clone()),
+                    "to" => Variant::String(
+                        em.to_list
+                            .iter()
+                            .map(|(n, a)| format_mailbox(n, a))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ),
                     "numattachments" => Variant::Long(em.attachments.len() as i32),
                     "addto" => {
                         em.to_list.push((arg_str(args, 0), arg_str(args, 1)));
@@ -2764,6 +2778,14 @@ impl WolfComponentInstance {
                     )));
                 }
             },
+            WolfComponentKind::StringBuilder { buf } => match low.as_str() {
+                "text" => *buf = val.to_vb_string(),
+                _ => {
+                    return Err(RuntimeError::invalid_proc_call(format!(
+                        "Cannot assign WolfStringBuilder property `{member}`"
+                    )));
+                }
+            },
             WolfComponentKind::Crypt(st) => match low.as_str() {
                 "cryptalgorithm" => st.crypt_algorithm = val.to_vb_string().to_ascii_lowercase(),
                 "ciphermode" => st.cipher_mode = val.to_vb_string().to_ascii_lowercase(),
@@ -2772,6 +2794,24 @@ impl WolfComponentInstance {
                 "encodingmode" => st.encoding_mode = val.to_vb_string().to_ascii_lowercase(),
                 "hashalgorithm" => st.hash_algorithm = val.to_vb_string().to_ascii_lowercase(),
                 "charset" => st.charset = val.to_vb_string().to_ascii_lowercase(),
+                "secretkeyhex" => {
+                    let s = val.to_vb_string();
+                    if !s.trim().is_empty() {
+                        match decode_bytes(s.trim(), "hex") {
+                            Ok(raw) => st.secret_key = raw,
+                            Err(e) => return Err(RuntimeError::invalid_proc_call(e)),
+                        }
+                    }
+                }
+                "ivhex" => {
+                    let s = val.to_vb_string();
+                    if !s.trim().is_empty() {
+                        match decode_bytes(s.trim(), "hex") {
+                            Ok(raw) => st.iv = raw,
+                            Err(e) => return Err(RuntimeError::invalid_proc_call(e)),
+                        }
+                    }
+                }
                 _ => {
                     return Err(RuntimeError::invalid_proc_call(format!(
                         "Cannot assign WolfCrypt property `{member}`"
@@ -2859,6 +2899,7 @@ impl WolfComponentInstance {
                 "ssl" => ftp.ssl = val.to_bool()?,
                 "authtls" => ftp.auth_tls = val.to_bool()?,
                 "passive" => ftp.passive = val.to_bool()?,
+                "remotedir" => ftp.remote_dir = val.to_vb_string(),
                 _ => {
                     return Err(RuntimeError::invalid_proc_call(format!(
                         "Cannot assign WolfFtp property `{member}`"

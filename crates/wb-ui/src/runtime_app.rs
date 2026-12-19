@@ -1,5 +1,6 @@
 use crate::controls::{
-    UiEvent, collect_form_input_events, control_rect_in_form, paint_draw_command, render_control,
+    UiEvent, collect_form_input_events, compute_form_control_rects, effective_control_enabled,
+    mouse_pointer_to_cursor, next_tab_stop_id, paint_draw_command_ex, render_control_ex,
     render_webbrowser_runtime,
 };
 use crate::theme::{ThemeMode, WolfTheme, apply_theme, ole_color_to_color32};
@@ -128,7 +129,7 @@ impl RuntimeHost for GuiRuntimeHost {
         &mut self,
         filter: &str,
         title: &str,
-        _default_ext: &str,
+        default_ext: &str,
         init_dir: &str,
         default_name: &str,
     ) -> Option<String> {
@@ -143,7 +144,13 @@ impl RuntimeHost for GuiRuntimeHost {
             dlg = dlg.set_file_name(default_name);
         }
         dlg = apply_vb_filters(dlg, filter);
-        dlg.save_file().map(|p| p.display().to_string())
+        dlg.save_file().map(|mut p| {
+            let ext = default_ext.trim().trim_start_matches('.');
+            if !ext.is_empty() && p.extension().is_none() {
+                p.set_extension(ext);
+            }
+            p.display().to_string()
+        })
     }
 }
 
@@ -259,14 +266,23 @@ impl RuntimeSession {
                 let caption = form.get_str("caption");
                 let cw = twips_to_px(form.get_i64("clientwidth", 7200)).max(240.0);
                 let ch = twips_to_px(form.get_i64("clientheight", 4800)).max(160.0);
+                let border_style = form.get_i64("borderstyle", 2);
+                let resizable = matches!(border_style, 2 | 5);
+                let has_title = border_style != 0;
+                let moveable = form.get_bool("moveable", true);
+                let ctrl_box = form.get_bool("controlbox", true);
                 let mut open = true;
-                egui::Window::new(format!("{}##rt_{}", caption, form.name))
-                    .open(&mut open)
+                let mut win = egui::Window::new(format!("{}##rt_{}", caption, form.name))
                     .default_size(Vec2::new(cw + 16.0, ch + 16.0))
-                    .resizable(true)
-                    .show(ui.ctx(), |ui| {
-                        render_form_client_area(ui, form, browsers, textures, theme, &mut events);
-                    });
+                    .title_bar(has_title)
+                    .resizable(resizable)
+                    .movable(moveable);
+                if has_title && ctrl_box {
+                    win = win.open(&mut open);
+                }
+                win.show(ui.ctx(), |ui| {
+                    render_form_client_area(ui, form, browsers, textures, theme, &mut events);
+                });
                 if !open {
                     unload_forms.push(form.name.clone());
                 }
@@ -304,6 +320,8 @@ impl RuntimeSession {
                 && form.loaded
                 && form.visible
             {
+                let live_cap = form.get_str("caption");
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(live_cap));
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE.fill(ole_color_to_color32(
                         form.get_i64("backcolor", -2147483633) as u32,
@@ -328,13 +346,23 @@ impl RuntimeSession {
                 let caption = form.get_str("caption");
                 let cw = twips_to_px(form.get_i64("clientwidth", 7200)).max(240.0);
                 let ch = twips_to_px(form.get_i64("clientheight", 4800)).max(160.0);
+                let border_style = form.get_i64("borderstyle", 2);
+                let resizable = matches!(border_style, 2 | 5);
+                let has_title = border_style != 0;
+                let moveable = form.get_bool("moveable", true);
+                let ctrl_box = form.get_bool("controlbox", true);
                 let mut open = true;
-                egui::Window::new(format!("{}##rt_{}", caption, form.name))
-                    .open(&mut open)
+                let mut win = egui::Window::new(format!("{}##rt_{}", caption, form.name))
                     .default_size(Vec2::new(cw + 16.0, ch + 16.0))
-                    .show(ui.ctx(), |ui| {
-                        render_form_client_area(ui, form, browsers, textures, theme, &mut events);
-                    });
+                    .title_bar(has_title)
+                    .resizable(resizable)
+                    .movable(moveable);
+                if has_title && ctrl_box {
+                    win = win.open(&mut open);
+                }
+                win.show(ui.ctx(), |ui| {
+                    render_form_client_area(ui, form, browsers, textures, theme, &mut events);
+                });
                 if !open {
                     unload_forms.push(form.name.clone());
                 }
@@ -962,15 +990,39 @@ fn render_form_client_area(
     ui.painter()
         .rect_filled(client_rect, CornerRadius::ZERO, form_bg);
 
+    let form_dw = (form.get_i64("drawwidth", 1).max(1) as f32).min(12.0);
     for cmd in &form.draw_commands {
-        paint_draw_command(ui.painter(), client_rect.left_top(), cmd, theme);
+        paint_draw_command_ex(ui.painter(), client_rect.left_top(), cmd, form_dw, theme);
+    }
+
+    let form_enabled = form.get_bool("enabled", true);
+    if !form_enabled {
+        ui.disable();
+    } else if client_resp.hovered()
+        && let Some(icon) = mouse_pointer_to_cursor(form.get_i64("mousepointer", 0))
+    {
+        ui.ctx().set_cursor_icon(icon);
     }
 
     let form_name = form.name.clone();
-    let rects: Vec<Rect> = form
+    let rects = compute_form_control_rects(form, client_rect);
+    let parent_enabled_flags: Vec<bool> = form
         .controls
         .iter()
-        .map(|c| control_rect_in_form(form, c, client_rect.left_top()))
+        .map(|c| {
+            let mut cur_parent = c.parent_name.as_deref();
+            while let Some(pname) = cur_parent {
+                if let Some(pctrl) = form.controls.iter().find(|pc| pc.name.eq_ignore_ascii_case(pname)) {
+                    if !pctrl.get_bool("enabled", true) {
+                        return false;
+                    }
+                    cur_parent = pctrl.parent_name.as_deref();
+                } else {
+                    break;
+                }
+            }
+            form_enabled
+        })
         .collect();
 
     let focused_ctl = form.focused_control.and_then(|fid| {
@@ -981,6 +1033,176 @@ fn render_form_client_area(
     });
     collect_form_input_events(ui, form, client_rect, &client_resp, focused_ctl, events);
 
+    // Keyboard navigation: Tab/Shift+Tab (TabIndex/TabStop), Enter (Default), Escape (Cancel), Space & Arrows
+    let mut focus_request_id: Option<usize> = None;
+    if form_enabled {
+        let (tab_fwd, tab_rev, enter_pressed, esc_pressed, space_pressed, arrow_left, arrow_right, arrow_up, arrow_down) =
+            ui.input_mut(|i| {
+                let fwd = i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+                let rev = i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
+                let ent = i.key_pressed(egui::Key::Enter);
+                let esc = i.key_pressed(egui::Key::Escape);
+                let spc = i.key_pressed(egui::Key::Space);
+                let al = i.key_pressed(egui::Key::ArrowLeft);
+                let ar = i.key_pressed(egui::Key::ArrowRight);
+                let au = i.key_pressed(egui::Key::ArrowUp);
+                let ad = i.key_pressed(egui::Key::ArrowDown);
+                (fwd, rev, ent, esc, spc, al, ar, au, ad)
+            });
+
+        if (tab_fwd || tab_rev)
+            && let Some(next_id) = next_tab_stop_id(form, form.focused_control, tab_rev)
+        {
+            focus_request_id = Some(next_id);
+            events.push(UiEvent::FocusGained {
+                form: form_name.clone(),
+                control_id: next_id,
+            });
+        }
+
+        if enter_pressed {
+            let focused_is_multiline = form.focused_control.is_some_and(|fid| {
+                form.controls.iter().any(|c| {
+                    c.id == fid
+                        && c.control_type.eq_ignore_ascii_case("VB.TextBox")
+                        && c.get_bool("multiline", false)
+                })
+            });
+            let focused_is_wb = form.focused_control.is_some_and(|fid| {
+                form.controls
+                    .iter()
+                    .any(|c| c.id == fid && is_webbrowser_control(&c.control_type))
+            });
+            if !focused_is_multiline && !focused_is_wb
+                && let Some(def_btn) = form.controls.iter().find(|c| {
+                    c.control_type.eq_ignore_ascii_case("VB.CommandButton")
+                        && c.get_bool("default", false)
+                        && c.get_bool("visible", true)
+                        && effective_control_enabled(form, c)
+                })
+            {
+                events.push(UiEvent::Click {
+                    form: form_name.clone(),
+                    control: def_btn.name.clone(),
+                    index: def_btn.index,
+                });
+            }
+        }
+
+        if esc_pressed
+            && let Some(can_btn) = form.controls.iter().find(|c| {
+                c.control_type.eq_ignore_ascii_case("VB.CommandButton")
+                    && c.get_bool("cancel", false)
+                    && c.get_bool("visible", true)
+                    && effective_control_enabled(form, c)
+            })
+        {
+            events.push(UiEvent::Click {
+                form: form_name.clone(),
+                control: can_btn.name.clone(),
+                index: can_btn.index,
+            });
+        }
+
+        if let Some(fid) = form.focused_control
+            && let Some(cidx) = form.controls.iter().position(|c| c.id == fid)
+        {
+            let ctrl = &mut form.controls[cidx];
+            let ty = ctrl.control_type.to_ascii_lowercase();
+            let eff_en = parent_enabled_flags[cidx] && ctrl.get_bool("enabled", true);
+            if eff_en {
+                if space_pressed {
+                    match ty.as_str() {
+                        "vb.commandbutton" => events.push(UiEvent::Click {
+                            form: form_name.clone(),
+                            control: ctrl.name.clone(),
+                            index: ctrl.index,
+                        }),
+                        "vb.checkbox" => {
+                            let next = if ctrl.get_i64("value", 0) == 0 { 1 } else { 0 };
+                            let _ = ctrl.set_prop("value", Variant::Long(next));
+                            events.push(UiEvent::CheckChanged {
+                                form: form_name.clone(),
+                                control: ctrl.name.clone(),
+                                index: ctrl.index,
+                                value: next as i64,
+                            });
+                            events.push(UiEvent::Click {
+                                form: form_name.clone(),
+                                control: ctrl.name.clone(),
+                                index: ctrl.index,
+                            });
+                        }
+                        "vb.optionbutton" => {
+                            events.push(UiEvent::OptionSelected {
+                                form: form_name.clone(),
+                                control: ctrl.name.clone(),
+                                index: ctrl.index,
+                            });
+                            events.push(UiEvent::Click {
+                                form: form_name.clone(),
+                                control: ctrl.name.clone(),
+                                index: ctrl.index,
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+                if matches!(
+                    ty.as_str(),
+                    "mscomctllib.tabstrip" | "tabstrip" | "tabdlg.sstab" | "sstab"
+                ) && !ctrl.tabs.is_empty()
+                {
+                    if arrow_right || arrow_down {
+                        let nt = (ctrl.selected_tab + 1) % ctrl.tabs.len();
+                        let _ = ctrl.set_prop("tab", Variant::Long(nt as i32));
+                        events.push(UiEvent::TabClick {
+                            form: form_name.clone(),
+                            control: ctrl.name.clone(),
+                            index: ctrl.index,
+                        });
+                    } else if arrow_left || arrow_up {
+                        let nt = (ctrl.selected_tab + ctrl.tabs.len() - 1) % ctrl.tabs.len();
+                        let _ = ctrl.set_prop("tab", Variant::Long(nt as i32));
+                        events.push(UiEvent::TabClick {
+                            form: form_name.clone(),
+                            control: ctrl.name.clone(),
+                            index: ctrl.index,
+                        });
+                    }
+                } else if matches!(
+                    ty.as_str(),
+                    "mscomctllib.slider" | "slider" | "vb.hscrollbar" | "vb.vscrollbar"
+                ) {
+                    let min_i = ctrl.get_i64("min", 0);
+                    let max_i = ctrl.get_i64("max", 100).max(min_i + 1);
+                    let cur_i = ctrl.get_i64("value", 0);
+                    let step = ctrl.get_i64("smallchange", 1).max(1);
+                    let delta = if arrow_right || arrow_up {
+                        step
+                    } else if arrow_left || arrow_down {
+                        -step
+                    } else {
+                        0
+                    };
+                    if delta != 0 {
+                        let nv = (cur_i + delta).clamp(min_i, max_i);
+                        if nv != cur_i {
+                            let _ = ctrl.set_prop("value", Variant::Long(nv as i32));
+                            events.push(UiEvent::ScrollChange {
+                                form: form_name.clone(),
+                                control: ctrl.name.clone(),
+                                index: ctrl.index,
+                                value: nv,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let focused_id = focus_request_id.or(form.focused_control);
     for (idx, ctrl) in form.controls.iter_mut().enumerate() {
         if ctrl.control_type.eq_ignore_ascii_case("VB.Menu") {
             continue;
@@ -999,7 +1221,18 @@ fn render_form_client_area(
                 events,
             );
         } else {
-            render_control(ui, &form_name, ctrl, rects[idx], theme, false, events);
+            render_control_ex(
+                ui,
+                &form_name,
+                ctrl,
+                rects[idx],
+                theme,
+                false,
+                parent_enabled_flags[idx],
+                focused_id == Some(ctrl.id),
+                focus_request_id == Some(ctrl.id),
+                events,
+            );
         }
     }
 }
@@ -1046,6 +1279,16 @@ impl eframe::App for StandaloneRuntimeApp {
         if !self.applied_theme {
             self.theme = apply_theme(ui.ctx(), ThemeMode::ForgeLight);
             self.applied_theme = true;
+            if self
+                .session
+                .vm
+                .forms
+                .first()
+                .is_some_and(|f| f.get_i64("windowstate", 0) == 1)
+            {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
         }
         if ui.ctx().input(|i| i.viewport().close_requested()) {
             let primary = self.session.vm.active_form.clone().or_else(|| {
@@ -1090,32 +1333,52 @@ pub fn run_bundle_native_with_args(bundle: ProgramBundle, args: Vec<String>) -> 
     } else {
         bundle.project_title.clone()
     };
-    let (w, h) = bundle
+    let (w, h, viewport_builder) = bundle
         .forms
         .first()
         .map(|f| {
-            let cw = twips_to_px(
-                f.form
-                    .properties
-                    .get("ClientWidth")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(7200),
-            );
-            let ch = twips_to_px(
-                f.form
-                    .properties
-                    .get("ClientHeight")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(4800),
-            );
-            (cw.max(320.0) + 24.0, ch.max(240.0) + 48.0)
+            let props = &f.form.properties;
+            let cw = twips_to_px(props.get("ClientWidth").and_then(|v| v.as_i64()).unwrap_or(7200));
+            let ch = twips_to_px(props.get("ClientHeight").and_then(|v| v.as_i64()).unwrap_or(4800));
+            let border_style = props.get("BorderStyle").and_then(|v| v.as_i64()).unwrap_or(2);
+            let win_state = props.get("WindowState").and_then(|v| v.as_i64()).unwrap_or(0);
+            let startup_pos = props.get("StartUpPosition").and_then(|v| v.as_i64()).unwrap_or(3);
+            let ctrl_box = props.get("ControlBox").and_then(|v| v.as_bool()).unwrap_or(true);
+            let min_btn = props.get("MinButton").and_then(|v| v.as_bool()).unwrap_or(true);
+            let max_btn = props.get("MaxButton").and_then(|v| v.as_bool()).unwrap_or(true);
+            let rw = cw.max(320.0) + 24.0;
+            let rh = ch.max(240.0) + 48.0;
+            let mut vb = egui::ViewportBuilder::default()
+                .with_title(title.clone())
+                .with_inner_size([rw, rh])
+                .with_decorations(border_style != 0)
+                .with_resizable(matches!(border_style, 2 | 5))
+                .with_close_button(ctrl_box)
+                .with_minimize_button(ctrl_box && min_btn)
+                .with_maximize_button(ctrl_box && max_btn);
+            if win_state == 2 {
+                vb = vb.with_maximized(true);
+            }
+            if startup_pos == 0 {
+                let lx = twips_to_px(props.get("ClientLeft").and_then(|v| v.as_i64()).unwrap_or(120));
+                let ty = twips_to_px(props.get("ClientTop").and_then(|v| v.as_i64()).unwrap_or(450));
+                vb = vb.with_position([lx.max(0.0), ty.max(0.0)]);
+            }
+            (rw, rh, vb)
         })
-        .unwrap_or((640.0, 480.0));
+        .unwrap_or_else(|| {
+            (
+                640.0,
+                480.0,
+                egui::ViewportBuilder::default()
+                    .with_title(title)
+                    .with_inner_size([640.0, 480.0]),
+            )
+        });
+    let _ = (w, h);
 
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(title)
-            .with_inner_size([w, h]),
+        viewport: viewport_builder,
         ..Default::default()
     };
     eframe::run_native(
@@ -1131,6 +1394,30 @@ pub fn paint_form_design_chrome(
     caption: &str,
     theme: &WolfTheme,
 ) -> Rect {
+    paint_form_design_chrome_ex(painter, outer_rect, caption, 2, true, true, true, theme)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn paint_form_design_chrome_ex(
+    painter: &egui::Painter,
+    outer_rect: Rect,
+    caption: &str,
+    border_style: i64,
+    control_box: bool,
+    min_button: bool,
+    max_button: bool,
+    theme: &WolfTheme,
+) -> Rect {
+    if border_style == 0 {
+        painter.rect_filled(outer_rect, CornerRadius::ZERO, theme.form_surface);
+        painter.rect_stroke(
+            outer_rect,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, theme.border),
+            StrokeKind::Inside,
+        );
+        return outer_rect;
+    }
     let title_h = 26.0;
     painter.rect_filled(outer_rect, CornerRadius::same(4), theme.form_surface);
     let title_rect = Rect::from_min_size(outer_rect.left_top(), Vec2::new(outer_rect.width(), title_h));
@@ -1142,6 +1429,35 @@ pub fn paint_form_design_chrome(
         FontId::proportional(13.0),
         theme.form_titlebar_text,
     );
+    if control_box {
+        let mut bx = title_rect.right() - 10.0;
+        let by = title_rect.center().y;
+        let draw_btn = |x: f32, sym: &str| {
+            let br = Rect::from_center_size(Pos2::new(x, by), Vec2::splat(16.0));
+            painter.rect_stroke(
+                br,
+                CornerRadius::same(2),
+                Stroke::new(0.8, theme.form_titlebar_text.gamma_multiply(0.4)),
+                StrokeKind::Inside,
+            );
+            painter.text(
+                br.center(),
+                Align2::CENTER_CENTER,
+                sym,
+                FontId::proportional(10.0),
+                theme.form_titlebar_text,
+            );
+        };
+        draw_btn(bx, "×");
+        bx -= 20.0;
+        if max_button && border_style != 3 && border_style != 4 {
+            draw_btn(bx, "□");
+            bx -= 20.0;
+        }
+        if min_button && border_style != 3 && border_style != 4 {
+            draw_btn(bx, "–");
+        }
+    }
     painter.rect_stroke(
         outer_rect,
         CornerRadius::same(4),

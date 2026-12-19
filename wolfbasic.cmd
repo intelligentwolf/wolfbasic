@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 
 set "ROOT=%~dp0"
-set "VERSION=0.5.0"
+set "VERSION=0.5.1"
 
 if "%~1"=="-h" goto :help
 if "%~1"=="--help" goto :help

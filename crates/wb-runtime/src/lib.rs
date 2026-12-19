@@ -10,7 +10,7 @@ pub mod vm;
 pub mod wolfkit;
 
 pub use error::RuntimeError;
-pub use forms::{DrawCommand, RuntimeControl, RuntimeForm};
+pub use forms::{DrawCommand, RuntimeControl, RuntimeForm, is_tab_control};
 pub use value::{ObjectRef, Variant, VbArray, VbClassInstance, VbCollection, VbUdt};
 pub use vm::{ConsoleHost, HeadlessHost, RuntimeHost, Vm};
 
@@ -2126,5 +2126,309 @@ End Sub
                 "MIME_OK=True",
             ]
         );
+    }
+
+    #[test]
+    fn tabstrip_sstab_listbox_treeview_statusbar_and_datagrid_properties_work() {
+        let frm_src = r#"VERSION 5.00
+Begin VB.Form frmProps
+   Caption         =   "Props Test"
+   Begin MSComctlLib.TabStrip tsModern
+      Tab             =   1
+      TabCount        =   3
+      TabCaptions     =   "General|Network|Security"
+      Placement       =   1
+      Style           =   2
+      MultiRow        =   -1  'True
+      TabFixedWidth   =   1500
+      TabFixedHeight  =   420
+   End
+   Begin TabDlg.SSTab sstLegacy
+      Tabs            =   2
+      TabOrientation  =   2
+      TabsPerRow      =   1
+      TabCaption(0)   =   "First"
+      TabCaption(1)   =   "Second"
+   End
+   Begin MSComctlLib.TabStrip tsNested
+      BeginProperty Tabs
+         BeginProperty Tab1
+            Key        =   "k_one"
+            Caption    =   "One"
+         EndProperty
+         BeginProperty Tab2
+            Key        =   "k_two"
+            Caption    =   "Two"
+         EndProperty
+      EndProperty
+   End
+   Begin VB.ListBox lstItems
+      List            =   "Charlie|Alpha|Bravo"
+      Sorted          =   -1  'True
+      Columns         =   2
+      MultiSelect     =   1
+   End
+   Begin MSComctlLib.StatusBar sbMain
+      PanelTexts      =   "Ready|Connected|INS"
+   End
+   Begin MSComctlLib.ListView lvMain
+      ColumnList      =   "Name|Role"
+      ItemList        =   "Zoe;User|Ada;Admin"
+      Sorted          =   -1  'True
+   End
+   Begin MSComctlLib.TreeView tvMain
+      NodeList        =   "Root>Beta|Root>Alpha"
+      PathSeparator   =   "/"
+      Sorted          =   -1  'True
+   End
+   Begin MSDataGridLib.DataGrid dgMain
+      ColumnHeaders   =   0   'False
+   End
+End
+Attribute VB_Name = "frmProps"
+Option Explicit
+
+Private Sub Form_Load()
+    Debug.Print "TS_INIT=" & CStr(tsModern.Tab) & "|" & CStr(tsModern.TabCount) & "|" & tsModern.Caption & "|" & tsModern.SelectedItem.Caption
+    tsModern.Tab = 0
+    tsModern.TabCaption(0) = "Overview"
+    Debug.Print "TS_EDIT=" & tsModern.TabCaption(0) & "|" & tsModern.TabCaptions & "|" & CStr(tsModern.Tabs.Count)
+
+    Debug.Print "SST_INIT=" & CStr(sstLegacy.Placement) & "|" & CStr(sstLegacy.MultiRow) & "|" & sstLegacy.TabCaption(1)
+    Debug.Print "TS_NEST=" & tsNested.Tabs(2).Key & "=" & tsNested.Tabs(2).Caption
+
+    Debug.Print "LST_INIT=" & lstItems.List(0) & "," & lstItems.List(1) & "," & lstItems.List(2) & "|COLS=" & CStr(lstItems.Columns)
+    lstItems.AddItem "Delta"
+    lstItems.Selected(0) = True
+    lstItems.Selected(2) = True
+    Debug.Print "LST_SEL=" & lstItems.List(2) & "|CNT=" & CStr(lstItems.SelCount)
+
+    Debug.Print "SB=" & sbMain.Panels.Count & "|" & sbMain.Panels(2).Text
+    Debug.Print "LV=" & lvMain.ColumnHeaders.Count & "|" & lvMain.ListItems(1).Text
+    Dim n As Object
+    Set n = tvMain.Nodes(2)
+    n.Checked = True
+    Debug.Print "TV=" & n.FullPath & "|CHK=" & CStr(n.Checked)
+    Debug.Print "DG_CH=" & CStr(dgMain.ColumnHeaders) & "|COLS=" & CStr(dgMain.Columns.Count)
+End Sub
+"#;
+        let form = parse_frm(frm_src.as_bytes(), "frmProps.frm").unwrap();
+        let proj = VbProject {
+            name: "PropsTest".to_string(),
+            startup: "frmProps".to_string(),
+            forms: vec!["frmProps.frm".to_string()],
+            ..Default::default()
+        };
+        let bundle = compile_project(&ProjectSources {
+            project: proj,
+            forms: vec![("frmProps.frm".to_string(), form)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+
+        assert_eq!(
+            host.debug_output,
+            vec![
+                "TS_INIT=1|3|Network|Network",
+                "TS_EDIT=Overview|Overview|Network|Security|3",
+                "SST_INIT=2|True|Second",
+                "TS_NEST=k_two=Two",
+                "LST_INIT=Alpha,Bravo,Charlie|COLS=2",
+                "LST_SEL=Charlie|CNT=2",
+                "SB=3|Connected",
+                "LV=2|Ada",
+                "TV=Root/Alpha|CHK=True",
+                "DG_CH=False|COLS=4",
+            ]
+        );
+    }
+
+    #[test]
+    fn label_shape_and_webbrowser_runtime_defaults_match_inspector() {
+        let frm = FormDef {
+            name: "frmDef".to_string(),
+            controls: vec![
+                wb_syntax::ControlDef::new("VB.Label", "lbl1"),
+                wb_syntax::ControlDef::new("VB.Shape", "shp1"),
+                wb_syntax::ControlDef::new("VB.TextBox", "txt1"),
+                wb_syntax::ControlDef::new("SHDocVwCtl.WebBrowser", "wb1"),
+                wb_syntax::ControlDef::new("VB.HScrollBar", "hsb1"),
+                wb_syntax::ControlDef::new("MSComctlLib.Slider", "sld1"),
+                wb_syntax::ControlDef::new("MSFlexGridLib.MSFlexGrid", "fg1"),
+            ],
+            ..Default::default()
+        };
+        let rt = RuntimeForm::from_def(&frm);
+        assert_eq!(rt.controls[0].get_i64("borderstyle", -1), 0); // Label BorderStyle = None
+        assert_eq!(rt.controls[1].get_i64("backstyle", -1), 0); // Shape BackStyle = Transparent
+        assert_eq!(rt.controls[2].get_i64("backcolor", 0) as u32, 0x8000_0005); // TextBox WindowBg
+        assert!(rt.controls[3].get_bool("addressbar", false));
+        assert!(rt.controls[3].get_bool("toolbar", false));
+        assert!(rt.controls[3].get_bool("statusbar", false));
+        assert_eq!(rt.controls[4].get_i64("largechange", 0), 10);
+        assert_eq!(rt.controls[5].get_i64("largechange", 0), 2);
+        assert!(rt.controls[6].get_bool("gridlines", false));
+    }
+
+    #[test]
+    fn wolfkit_form_controls_initialize_from_frm_props_and_interoperate() {
+        let frm_src = r#"
+VERSION 5.00
+Begin VB.Form frmWolfCtrls
+   Caption         =   "Wolf Kit Form Controls"
+   Begin Wolf.Crypt crypt1
+      HashAlgorithm   =   "sha256"
+      EncodingMode    =   "hexlower"
+      KeyLength       =   256
+      Left            =   240
+      Top             =   240
+   End
+   Begin Wolf.JsonObject json1
+      EmitCompact     =   -1  'True
+      Left            =   960
+      Top             =   240
+   End
+   Begin Wolf.StringBuilder wsb1
+      Text            =   "Hello "
+      Left            =   1680
+      Top             =   240
+   End
+   Begin Wolf.MailMan mailman1
+      SmtpHost        =   "smtp.example.com"
+      SmtpPort        =   587
+      StartTLS        =   -1  'True
+      Left            =   2400
+      Top             =   240
+   End
+   Begin Wolf.Email email1
+      From            =   "sender@example.com"
+      To              =   "reader@example.com"
+      Subject         =   "Wolf Basic Controls"
+      Body            =   "Dropped right onto a form!"
+      Left            =   3120
+      Top             =   240
+   End
+End
+Attribute VB_Name = "frmWolfCtrls"
+Option Explicit
+
+Private Sub Form_Load()
+    Dim digest As String
+    digest = crypt1.HashStringENC("wolf")
+    json1.UpdateString "hash", digest
+    wsb1.Append "World"
+    Dim sbText As String
+    sbText = wsb1
+    Dim mime As String
+    mime = mailman1.RenderToMime(email1)
+    Dim mm As Object
+    Set mm = CreateObject("Wolf.MailMan")
+    Dim mime2 As String
+    mime2 = mm.RenderToMime(email1)
+    Debug.Print CStr(Len(digest)) & "|" & json1.StringOf("hash") & "|" & sbText
+    Debug.Print CStr(InStr(1, mime, "Subject: Wolf Basic Controls") > 0) & "|" & CStr(InStr(1, mime2, "Dropped right onto a form!") > 0)
+    Debug.Print CStr(mailman1.SmtpPort) & "|" & CStr(crypt1.KeyLength)
+End Sub
+"#;
+        let fdef = parse_frm(frm_src.as_bytes(), "frmWolfCtrls.frm").unwrap();
+        let bundle = compile_project(&ProjectSources {
+            project: VbProject {
+                startup: "frmWolfCtrls".to_string(),
+                ..Default::default()
+            },
+            forms: vec![("frmWolfCtrls.frm".to_string(), fdef)],
+            modules: Vec::new(),
+            classes: Vec::new(),
+        })
+        .unwrap();
+        let mut vm = Vm::new(bundle);
+        let mut host = HeadlessHost::new();
+        vm.start(&mut host).unwrap();
+        assert_eq!(host.debug_output.len(), 3);
+        assert!(host.debug_output[0].starts_with("64|"));
+        assert!(host.debug_output[0].ends_with("|Hello World"));
+        assert_eq!(host.debug_output[1], "True|True");
+        assert_eq!(host.debug_output[2], "587|256");
+    }
+
+    #[test]
+    fn webbrowser_css_cascade_hidden_elements_columns_and_wolfbasic_html_layout() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let html = std::fs::read_to_string(manifest_dir.join("../../website/index.html")).unwrap();
+        let css = std::fs::read_to_string(manifest_dir.join("../../website/styles.css")).unwrap();
+        let doc = crate::browser::parse_html_document_with_css(&html, "https://wolfbasic.com/", &css);
+
+        // Dark theme canvas resolved from :root, [data-theme="dark"] (--bg-canvas: #15191e)
+        assert_eq!(doc.page_style.bg_color, [0x15, 0x19, 0x1E, 255]);
+        assert!(doc.page_style.explicit_bg);
+
+        // Hidden elements excluded from rendered document text & image list
+        assert!(
+            !doc.body_inner_text.contains("Skip to main content"),
+            "skip-link must stay hidden"
+        );
+        assert!(
+            !doc.body_inner_text.contains("Private WithEvents mWorker"),
+            "hidden tabpanel #panel-ide-code must not leak into rendered output"
+        );
+        assert!(
+            !doc.images.iter().any(|i| i.src.contains("wolfbasic-logo-dark.png")),
+            "dark theme must hide .logo-for-light"
+        );
+        assert!(
+            doc.images.iter().any(|i| i.src.contains("wolfbasic-logo.png")),
+            "dark theme must keep .logo-for-dark"
+        );
+
+        // Walk blocks recursively and verify Columns + styled primary accent button
+        fn inspect(
+            blocks: &[crate::browser::DocBlock],
+            saw_columns: &mut bool,
+            saw_accent_btn: &mut bool,
+        ) {
+            for b in blocks {
+                match b {
+                    crate::browser::DocBlock::Columns { columns, .. } => {
+                        *saw_columns = true;
+                        for col in columns {
+                            inspect(col, saw_columns, saw_accent_btn);
+                        }
+                    }
+                    crate::browser::DocBlock::Container { children, .. } => {
+                        inspect(children, saw_columns, saw_accent_btn);
+                    }
+                    crate::browser::DocBlock::Paragraph { spans, .. } => {
+                        for sp in spans {
+                            if sp.style.button_padding
+                                && sp.style.bg_color == Some([0xE0, 0x7B, 0x2A, 255])
+                            {
+                                *saw_accent_btn = true;
+                            }
+                        }
+                    }
+                    crate::browser::DocBlock::NavBar { items, .. } => {
+                        for it in items {
+                            if let crate::browser::NavItem::Span(sp) = it
+                                && sp.style.button_padding
+                                && sp.style.bg_color == Some([0xE0, 0x7B, 0x2A, 255])
+                            {
+                                *saw_accent_btn = true;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut saw_columns = false;
+        let mut saw_accent_btn = false;
+        inspect(&doc.blocks, &mut saw_columns, &mut saw_accent_btn);
+        assert!(saw_columns, "CSS grid/flex layout should produce Columns blocks");
+        assert!(saw_accent_btn, "Primary button should carry resolved #e07b2a --accent fill");
     }
 }

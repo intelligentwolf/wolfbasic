@@ -1,10 +1,10 @@
 use crate::project::{IdeFormEntry, IdeProject, default_event_for_control, ensure_event_handler};
 use egui::{Color32, CornerRadius, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
-use wb_runtime::forms::RuntimeForm;
+use wb_runtime::forms::{RuntimeForm, is_tab_control};
 use wb_syntax::{ControlDef, PropValue, px_to_twips, twips_to_px};
 use wb_ui::{
-    ToolKind, WolfTheme, control_rect_in_form, ole_color_to_color32, paint_form_design_chrome,
-    render_control,
+    ToolKind, WolfTheme, compute_form_control_rects, compute_tabstrip_layout,
+    ole_color_to_color32, paint_form_design_chrome_ex, render_control,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,13 +77,13 @@ impl FormDesignerState {
         if ui.input(|i| i.key_pressed(Key::Delete))
             && !ui.ctx().egui_wants_keyboard_input()
             && let DesignerSelection::Control(cidx) = self.selection
-            && let Some(entry) = project.forms.get(form_idx)
-            && cidx < entry.form.controls.len()
+            && project.forms.get(form_idx).is_some()
         {
             project.push_undo();
-            project.forms[form_idx].form.controls.remove(cidx);
-            project.forms[form_idx].dirty = true;
-            self.selection = DesignerSelection::Form;
+            if project.forms[form_idx].form.remove_control_by_flat_idx(cidx) {
+                project.forms[form_idx].dirty = true;
+                self.selection = DesignerSelection::Form;
+            }
         }
 
         let Some(entry) = project.forms.get(form_idx).cloned() else {
@@ -134,8 +134,40 @@ impl FormDesignerState {
                 } else {
                     raw_caption.to_string()
                 };
-                let client_rect =
-                    paint_form_design_chrome(ui.painter(), outer_rect, &caption, theme);
+                let border_style = entry
+                    .form
+                    .properties
+                    .get("BorderStyle")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(2);
+                let control_box = entry
+                    .form
+                    .properties
+                    .get("ControlBox")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let min_button = entry
+                    .form
+                    .properties
+                    .get("MinButton")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let max_button = entry
+                    .form
+                    .properties
+                    .get("MaxButton")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let client_rect = paint_form_design_chrome_ex(
+                    ui.painter(),
+                    outer_rect,
+                    &caption,
+                    border_style,
+                    control_box,
+                    min_button,
+                    max_button,
+                    theme,
+                );
                 if let Some(bc) = entry
                     .form
                     .properties
@@ -166,10 +198,7 @@ impl FormDesignerState {
                 // Render controls via the exact shared retained renderer!
                 let mut rt_form = RuntimeForm::from_def(&entry.form);
                 let mut dummy_events = Vec::new();
-                let mut ctrl_rects = Vec::with_capacity(rt_form.controls.len());
-                for ctrl in &rt_form.controls {
-                    ctrl_rects.push(control_rect_in_form(&rt_form, ctrl, client_rect.left_top()));
-                }
+                let ctrl_rects = compute_form_control_rects(&rt_form, client_rect);
                 let form_name = rt_form.name.clone();
                 for (i, ctrl) in rt_form.controls.iter_mut().enumerate() {
                     render_control(
@@ -273,22 +302,26 @@ impl FormDesignerState {
                     if let Some(hit_idx) = ctrl_rects.iter().rposition(|r| r.contains(p)) {
                         self.selection = DesignerSelection::Control(hit_idx);
                         let entry_mut = &mut project.forms[form_idx];
-                        if let Some(ctrl) = entry_mut.form.controls.get(hit_idx).cloned() {
+                        if let Some(ctrl) = entry_mut.form.control_by_flat_idx(hit_idx).cloned() {
                             let is_arr = entry_mut
                                 .form
-                                .controls
+                                .flat_controls_meta()
                                 .iter()
-                                .filter(|c| c.name.eq_ignore_ascii_case(&ctrl.name))
+                                .filter(|(_, n, _, _, _)| n.eq_ignore_ascii_case(&ctrl.name))
                                 .count()
                                 > 1
                                 || ctrl.get_prop("Index").is_some();
-                            let ev = default_event_for_control(&ctrl.control_type);
-                            let line = ensure_event_handler(
-                                &mut entry_mut.form.code,
-                                &ctrl.name,
-                                ev,
-                                is_arr,
-                            );
+                            let line = if wb_syntax::events_for_control(&ctrl.control_type).is_empty() {
+                                ensure_event_handler(&mut entry_mut.form.code, "Form", "Load", false)
+                            } else {
+                                let ev = default_event_for_control(&ctrl.control_type);
+                                ensure_event_handler(
+                                    &mut entry_mut.form.code,
+                                    &ctrl.name,
+                                    ev,
+                                    is_arr,
+                                )
+                            };
                             entry_mut.dirty = true;
                             action = DesignerAction::JumpToCode { line };
                         }
@@ -306,25 +339,53 @@ impl FormDesignerState {
                     let delta = p - self.drag_origin_ptr;
                     match self.drag_mode {
                         DragMode::MoveControl(cidx) => {
-                            let nx = self.snap(self.drag_start_rect.left() - client_rect.left() + delta.x);
-                            let ny = self.snap(self.drag_start_rect.top() - client_rect.top() + delta.y);
-                            if let Some(ctrl) = project.forms[form_idx].form.controls.get_mut(cidx) {
-                                ctrl.properties.insert("Left".to_string(), PropValue::Int(px_to_twips(nx.max(0.0))));
-                                ctrl.properties.insert("Top".to_string(), PropValue::Int(px_to_twips(ny.max(0.0))));
+                            let (pox, poy) = parent_offset_px(&rt_form, cidx);
+                            let nx = self.snap(self.drag_start_rect.left() - client_rect.left() - pox + delta.x);
+                            let ny = self.snap(self.drag_start_rect.top() - client_rect.top() - poy + delta.y);
+                            if let Some(ctrl) = project.forms[form_idx].form.control_by_flat_idx_mut(cidx) {
+                                if ctrl.control_type.eq_ignore_ascii_case("VB.Line") {
+                                    let x1 = twips_to_px(ctrl.get_i64("X1", 0));
+                                    let y1 = twips_to_px(ctrl.get_i64("Y1", 0));
+                                    let x2 = twips_to_px(ctrl.get_i64("X2", 1000));
+                                    let y2 = twips_to_px(ctrl.get_i64("Y2", 0));
+                                    let dx = nx.max(0.0) - x1.min(x2);
+                                    let dy = ny.max(0.0) - y1.min(y2);
+                                    ctrl.properties.insert("X1".to_string(), PropValue::Int(px_to_twips(x1 + dx)));
+                                    ctrl.properties.insert("Y1".to_string(), PropValue::Int(px_to_twips(y1 + dy)));
+                                    ctrl.properties.insert("X2".to_string(), PropValue::Int(px_to_twips(x2 + dx)));
+                                    ctrl.properties.insert("Y2".to_string(), PropValue::Int(px_to_twips(y2 + dy)));
+                                } else {
+                                    ctrl.properties.insert("Left".to_string(), PropValue::Int(px_to_twips(nx.max(0.0))));
+                                    ctrl.properties.insert("Top".to_string(), PropValue::Int(px_to_twips(ny.max(0.0))));
+                                }
                                 project.forms[form_idx].dirty = true;
                             }
                         }
                         DragMode::ResizeHandle(cidx, hidx) => {
+                            let (pox, poy) = parent_offset_px(&rt_form, cidx);
                             let nr = apply_handle_delta(self.drag_start_rect, hidx, delta);
-                            let nx = self.snap(nr.left() - client_rect.left()).max(0.0);
-                            let ny = self.snap(nr.top() - client_rect.top()).max(0.0);
+                            let nx = self.snap(nr.left() - client_rect.left() - pox).max(0.0);
+                            let ny = self.snap(nr.top() - client_rect.top() - poy).max(0.0);
                             let nw = self.snap(nr.width()).max(16.0);
                             let nh = self.snap(nr.height()).max(16.0);
-                            if let Some(ctrl) = project.forms[form_idx].form.controls.get_mut(cidx) {
-                                ctrl.properties.insert("Left".to_string(), PropValue::Int(px_to_twips(nx)));
-                                ctrl.properties.insert("Top".to_string(), PropValue::Int(px_to_twips(ny)));
-                                ctrl.properties.insert("Width".to_string(), PropValue::Int(px_to_twips(nw)));
-                                ctrl.properties.insert("Height".to_string(), PropValue::Int(px_to_twips(nh)));
+                            if let Some(ctrl) = project.forms[form_idx].form.control_by_flat_idx_mut(cidx) {
+                                if ctrl.control_type.eq_ignore_ascii_case("VB.Line") {
+                                    let x1 = twips_to_px(ctrl.get_i64("X1", 0));
+                                    let y1 = twips_to_px(ctrl.get_i64("Y1", 0));
+                                    let x2 = twips_to_px(ctrl.get_i64("X2", 1000));
+                                    let y2 = twips_to_px(ctrl.get_i64("Y2", 0));
+                                    let (nx1, nx2) = if x1 <= x2 { (nx, nx + nw) } else { (nx + nw, nx) };
+                                    let (ny1, ny2) = if y1 <= y2 { (ny, ny + nh) } else { (ny + nh, ny) };
+                                    ctrl.properties.insert("X1".to_string(), PropValue::Int(px_to_twips(nx1)));
+                                    ctrl.properties.insert("Y1".to_string(), PropValue::Int(px_to_twips(ny1)));
+                                    ctrl.properties.insert("X2".to_string(), PropValue::Int(px_to_twips(nx2)));
+                                    ctrl.properties.insert("Y2".to_string(), PropValue::Int(px_to_twips(ny2)));
+                                } else {
+                                    ctrl.properties.insert("Left".to_string(), PropValue::Int(px_to_twips(nx)));
+                                    ctrl.properties.insert("Top".to_string(), PropValue::Int(px_to_twips(ny)));
+                                    ctrl.properties.insert("Width".to_string(), PropValue::Int(px_to_twips(nw)));
+                                    ctrl.properties.insert("Height".to_string(), PropValue::Int(px_to_twips(nh)));
+                                }
                                 project.forms[form_idx].dirty = true;
                             }
                         }
@@ -352,6 +413,21 @@ impl FormDesignerState {
                 }
 
                 if primary_released {
+                    if let DragMode::MoveControl(cidx) = self.drag_mode
+                        && let Some(p) = ptr
+                        && (p - self.drag_origin_ptr).length() < 3.0
+                        && let Some(rt_ctrl) = rt_form.controls.get(cidx)
+                        && is_tab_control(&rt_ctrl.control_type)
+                        && let Some(&tab_rect) = ctrl_rects.get(cidx)
+                    {
+                        let layout = compute_tabstrip_layout(rt_ctrl, tab_rect);
+                        if let Some((ti, _)) = layout.tab_rects.into_iter().find(|(_, tr)| tr.contains(p))
+                            && let Some(ctrl) = project.forms[form_idx].form.control_by_flat_idx_mut(cidx)
+                        {
+                            ctrl.properties.insert("Tab".to_string(), PropValue::Int(ti as i64));
+                            project.forms[form_idx].dirty = true;
+                        }
+                    }
                     if let DragMode::PlaceNew(tool) = self.drag_mode
                         && let Some(p) = ptr
                     {
@@ -378,8 +454,8 @@ impl FormDesignerState {
                         let new_ctrl = create_new_control(entry_mut, tool, x, y, w, h);
                         entry_mut.form.controls.push(new_ctrl);
                         entry_mut.dirty = true;
-                        self.selection =
-                            DesignerSelection::Control(entry_mut.form.controls.len() - 1);
+                        let new_flat_idx = entry_mut.form.flat_controls_meta().len().saturating_sub(1);
+                        self.selection = DesignerSelection::Control(new_flat_idx);
                         self.active_tool = ToolKind::Pointer;
                     }
                     self.drag_mode = DragMode::None;
@@ -390,7 +466,30 @@ impl FormDesignerState {
     }
 }
 
-fn create_new_control(
+fn parent_offset_px(rt_form: &RuntimeForm, flat_idx: usize) -> (f32, f32) {
+    let mut ox = 0.0f32;
+    let mut oy = 0.0f32;
+    let mut cur_parent = rt_form
+        .controls
+        .get(flat_idx)
+        .and_then(|c| c.parent_name.as_deref());
+    while let Some(pname) = cur_parent {
+        if let Some(pctrl) = rt_form
+            .controls
+            .iter()
+            .find(|c| c.name.eq_ignore_ascii_case(pname))
+        {
+            ox += twips_to_px(pctrl.get_i64("left", 0));
+            oy += twips_to_px(pctrl.get_i64("top", 0));
+            cur_parent = pctrl.parent_name.as_deref();
+        } else {
+            break;
+        }
+    }
+    (ox, oy)
+}
+
+pub fn create_new_control(
     entry: &IdeFormEntry,
     tool: ToolKind,
     x: f32,
@@ -399,15 +498,15 @@ fn create_new_control(
     h: f32,
 ) -> ControlDef {
     let prefix = tool.default_prefix();
+    let flat = entry.form.flat_controls_meta();
     let mut n = 1usize;
-    while entry
-        .form
-        .controls
+    while flat
         .iter()
-        .any(|c| c.name.eq_ignore_ascii_case(&format!("{prefix}{n}")))
+        .any(|(_, existing, _, _, _)| existing.eq_ignore_ascii_case(&format!("{prefix}{n}")))
     {
         n += 1;
     }
+    let next_tab_index = flat.len() as i64;
     let name = format!("{prefix}{n}");
     let mut ctrl = ControlDef::new(tool.vb_type(), name.clone());
     ctrl.properties
@@ -418,6 +517,10 @@ fn create_new_control(
         .insert("Width".to_string(), PropValue::Int(px_to_twips(w)));
     ctrl.properties
         .insert("Height".to_string(), PropValue::Int(px_to_twips(h)));
+    if !tool.is_non_visual() && !matches!(tool, ToolKind::Line | ToolKind::Shape) {
+        ctrl.properties
+            .insert("TabIndex".to_string(), PropValue::Int(next_tab_index));
+    }
 
     match tool {
         ToolKind::CommandButton
@@ -459,9 +562,23 @@ fn create_new_control(
             ctrl.properties.insert("Max".to_string(), PropValue::Int(10));
             ctrl.properties.insert("Value".to_string(), PropValue::Int(3));
         }
+        ToolKind::TabStrip => {
+            ctrl.properties.insert("Tab".to_string(), PropValue::Int(0));
+            ctrl.properties.insert("TabCount".to_string(), PropValue::Int(2));
+            ctrl.properties.insert(
+                "TabCaptions".to_string(),
+                PropValue::String("Tab 1|Tab 2".to_string()),
+            );
+            ctrl.properties.insert(
+                "TabKeys".to_string(),
+                PropValue::String("tab1|tab2".to_string()),
+            );
+        }
         ToolKind::StatusBar => {
             ctrl.properties
                 .insert("SimpleText".to_string(), PropValue::String("Ready".to_string()));
+            ctrl.properties
+                .insert("PanelTexts".to_string(), PropValue::String("Ready".to_string()));
         }
         ToolKind::WebBrowser => {
             ctrl.properties.insert(
@@ -495,6 +612,54 @@ fn create_new_control(
                 "Filter".to_string(),
                 PropValue::String("All Files (*.*)|*.*".to_string()),
             );
+        }
+        ToolKind::WolfHttp => {
+            ctrl.properties.insert("ConnectTimeout".to_string(), PropValue::Int(30));
+            ctrl.properties.insert("ReadTimeout".to_string(), PropValue::Int(30));
+            ctrl.properties.insert("FollowRedirects".to_string(), PropValue::Bool(true));
+            ctrl.properties.insert("BasicAuth".to_string(), PropValue::Bool(false));
+        }
+        ToolKind::WolfHttpRequest => {
+            ctrl.properties.insert("HttpVerb".to_string(), PropValue::String("GET".to_string()));
+            ctrl.properties.insert("Path".to_string(), PropValue::String("/".to_string()));
+            ctrl.properties.insert("ContentType".to_string(), PropValue::String("application/x-www-form-urlencoded".to_string()));
+        }
+        ToolKind::WolfFtp => {
+            ctrl.properties.insert("Port".to_string(), PropValue::Int(21));
+            ctrl.properties.insert("Username".to_string(), PropValue::String("anonymous".to_string()));
+            ctrl.properties.insert("Password".to_string(), PropValue::String("guest".to_string()));
+            ctrl.properties.insert("Passive".to_string(), PropValue::Bool(true));
+            ctrl.properties.insert("RemoteDir".to_string(), PropValue::String("/".to_string()));
+        }
+        ToolKind::WolfMailMan => {
+            ctrl.properties.insert("SmtpPort".to_string(), PropValue::Int(587));
+            ctrl.properties.insert("StartTLS".to_string(), PropValue::Bool(true));
+            ctrl.properties.insert("SmtpSsl".to_string(), PropValue::Bool(false));
+        }
+        ToolKind::WolfJsonObject | ToolKind::WolfJsonArray => {
+            ctrl.properties.insert("EmitCompact".to_string(), PropValue::Bool(true));
+        }
+        ToolKind::WolfXml => {
+            ctrl.properties.insert("Tag".to_string(), PropValue::String("root".to_string()));
+        }
+        ToolKind::WolfCsv => {
+            ctrl.properties.insert("HasColumnNames".to_string(), PropValue::Bool(false));
+            ctrl.properties.insert("Delimiter".to_string(), PropValue::String(",".to_string()));
+        }
+        ToolKind::WolfGlobal => {
+            ctrl.properties.insert("DefaultUtf8".to_string(), PropValue::Bool(true));
+            ctrl.properties.insert("VerboseLogging".to_string(), PropValue::Bool(false));
+        }
+        ToolKind::WolfCrypt => {
+            ctrl.properties.insert("CryptAlgorithm".to_string(), PropValue::String("aes".to_string()));
+            ctrl.properties.insert("CipherMode".to_string(), PropValue::String("cbc".to_string()));
+            ctrl.properties.insert("KeyLength".to_string(), PropValue::Int(256));
+            ctrl.properties.insert("EncodingMode".to_string(), PropValue::String("hex".to_string()));
+            ctrl.properties.insert("HashAlgorithm".to_string(), PropValue::String("sha256".to_string()));
+            ctrl.properties.insert("Charset".to_string(), PropValue::String("utf-8".to_string()));
+        }
+        ToolKind::WolfJwt => {
+            ctrl.properties.insert("AutoCompact".to_string(), PropValue::Bool(true));
         }
         ToolKind::DataControl => {
             ctrl.properties

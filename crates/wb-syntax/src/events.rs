@@ -276,6 +276,16 @@ const TREEVIEW_EVENTS: &[EventSig] = &[
 const TABSTRIP_EVENTS: &[EventSig] = &[
     EventSig { name: "Click", params: "" },
     EventSig { name: "BeforeClick", params: "Cancel As Integer" },
+    EventSig { name: "DblClick", params: "" },
+    EventSig { name: "GotFocus", params: "" },
+    EventSig { name: "LostFocus", params: "" },
+    EventSig { name: "Validate", params: VALIDATE_PARAMS },
+    EventSig { name: "KeyDown", params: KEY_DOWN_PARAMS },
+    EventSig { name: "KeyPress", params: KEY_PRESS_PARAMS },
+    EventSig { name: "KeyUp", params: KEY_DOWN_PARAMS },
+    EventSig { name: "MouseDown", params: MOUSE_PARAMS },
+    EventSig { name: "MouseMove", params: MOUSE_PARAMS },
+    EventSig { name: "MouseUp", params: MOUSE_PARAMS },
 ];
 
 const STATUSBAR_EVENTS: &[EventSig] = &[
@@ -350,15 +360,56 @@ pub fn events_for_control(control_type: &str) -> &'static [EventSig] {
         "msdatagridlib.datagrid" | "datagrid" => DATAGRID_EVENTS,
         "mscomctllib.listview" | "listview" => LISTVIEW_EVENTS,
         "mscomctllib.treeview" | "treeview" => TREEVIEW_EVENTS,
-        "mscomctllib.tabstrip" | "tabstrip" => TABSTRIP_EVENTS,
+        "mscomctllib.tabstrip" | "tabstrip" | "tabdlg.sstab" | "sstab" => TABSTRIP_EVENTS,
         "mscomctllib.statusbar" | "statusbar" => STATUSBAR_EVENTS,
         "mscomctllib.slider" | "slider" => SLIDER_EVENTS,
         "mscomctllib.progressbar" | "progressbar" => PROGRESSBAR_EVENTS,
         "mscomdlg.commondialog" | "commondialog" => COMMONDIALOG_EVENTS,
         "vb.data" | "data" | "msadodclib.adodc" | "adodc" => DATA_EVENTS,
+        "vb.shape" | "vb.line" => &[],
         "class" => CLASS_EVENTS,
+        other if is_wolf_component_event_type(other) => &[],
         _ => DEFAULT_EVENTS,
     }
+}
+
+fn is_wolf_component_event_type(low: &str) -> bool {
+    let short = if let Some(rest) = low.strip_prefix("wolf.") {
+        rest
+    } else if let Some(rest) = low.strip_prefix("wolfkit.") {
+        rest
+    } else if let Some(rest) = low.strip_prefix("wolf") {
+        rest
+    } else {
+        return false;
+    };
+    matches!(
+        short,
+        "global"
+            | "stringbuilder"
+            | "sb"
+            | "bindata"
+            | "bd"
+            | "jsonobject"
+            | "json"
+            | "jsonarray"
+            | "crypt"
+            | "crypt2"
+            | "jwt"
+            | "http"
+            | "httprequest"
+            | "httpresponse"
+            | "zip"
+            | "zipentry"
+            | "gzip"
+            | "csv"
+            | "xml"
+            | "ftp"
+            | "ftp2"
+            | "mailman"
+            | "smtp"
+            | "email"
+    )
 }
 
 pub fn default_event_for_control(control_type: &str) -> &'static str {

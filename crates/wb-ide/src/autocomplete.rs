@@ -499,27 +499,46 @@ fn collect_qualified_members(
         for (m, d) in FORM_METHODS {
             push_item(out, *m, CompletionKind::Method, *d);
         }
-        for c in &fentry.form.controls {
-            push_item(out, &c.name, CompletionKind::Control, c.control_type.clone());
+        for (_, cname, ctype, _, _) in fentry.form.flat_controls_meta() {
+            push_item(out, cname, CompletionKind::Control, ctype);
         }
         return;
     }
 
-    // Control on active form
+    // Form-qualified control (e.g. `Form1.http1.` or `frmConsole.crypt1.` or `Me.txtName.`)
+    if let Some((form_part, ctrl_part)) = qual.split_once('.')
+        && !ctrl_part.contains('.')
+    {
+        let f_opt = if form_part.eq_ignore_ascii_case("me") || form_part.eq_ignore_ascii_case("form") {
+            ctx.active_form_idx.and_then(|i| ctx.project.forms.get(i))
+        } else {
+            ctx.project
+                .forms
+                .iter()
+                .find(|f| f.form.name.eq_ignore_ascii_case(form_part))
+        };
+        if let Some(fentry) = f_opt
+            && let Some((_, _, ctype, _, _)) = fentry
+                .form
+                .flat_controls_meta()
+                .into_iter()
+                .find(|(_, n, _, _, _)| n.eq_ignore_ascii_case(ctrl_part))
+        {
+            push_control_completions(&ctype, out);
+            return;
+        }
+    }
+
+    // Control on active form (including nested controls inside Frame/PictureBox/SSTab)
     if let Some(fidx) = ctx.active_form_idx
         && let Some(fentry) = ctx.project.forms.get(fidx)
-        && let Some(ctrl) = fentry
+        && let Some((_, _, ctype, _, _)) = fentry
             .form
-            .controls
-            .iter()
-            .find(|c| c.name.eq_ignore_ascii_case(qual))
+            .flat_controls_meta()
+            .into_iter()
+            .find(|(_, n, _, _, _)| n.eq_ignore_ascii_case(qual))
     {
-        for spec in specs_for_type(&ctrl.control_type) {
-            push_item(out, spec.key, CompletionKind::Property, spec.description);
-        }
-        for (m, kind, detail) in control_extra_members(&ctrl.control_type) {
-            push_item(out, *m, *kind, *detail);
-        }
+        push_control_completions(&ctype, out);
         return;
     }
 
@@ -618,8 +637,8 @@ fn collect_general_items(
     if let Some(fidx) = ctx.active_form_idx
         && let Some(fentry) = ctx.project.forms.get(fidx)
     {
-        for c in &fentry.form.controls {
-            push_item(out, &c.name, CompletionKind::Control, c.control_type.clone());
+        for (_, cname, ctype, _, _) in fentry.form.flat_controls_meta() {
+            push_item(out, cname, CompletionKind::Control, ctype);
         }
     }
 
@@ -676,6 +695,24 @@ fn filter_and_rank(raw: Vec<CompletionItem>, prefix: &str) -> Vec<CompletionItem
     starts.extend(contains);
     starts.truncate(60);
     starts
+}
+
+fn push_control_completions(control_type: &str, out: &mut Vec<CompletionItem>) {
+    for spec in specs_for_type(control_type) {
+        push_item(out, spec.key, CompletionKind::Property, spec.description);
+    }
+    if let Some(wolf_members) = wolf_component_members(control_type) {
+        for (m, kind, detail) in WOLF_COMMON_MEMBERS {
+            push_item(out, *m, *kind, *detail);
+        }
+        for (m, kind, detail) in wolf_members {
+            push_item(out, *m, *kind, *detail);
+        }
+        return;
+    }
+    for (m, kind, detail) in control_extra_members(control_type) {
+        push_item(out, *m, *kind, *detail);
+    }
 }
 
 fn control_extra_members(control_type: &str) -> &'static [(&'static str, CompletionKind, &'static str)] {
@@ -1555,5 +1592,25 @@ mod tests {
         let (_, cr_items) =
             compute_completions(c_dot, c_dot.chars().count(), &ctx, false).unwrap();
         assert!(cr_items.iter().any(|i| i.label == "EncryptStringENC"));
+
+        // Dropped Wolf.* form control & nested Frame control & form-qualified completion
+        let mut fra = ControlDef::new("VB.Frame", "fraNet");
+        fra.children.push(ControlDef::new("Wolf.Http", "http1"));
+        proj.forms[0].form.controls.push(fra);
+        let form_name = proj.forms[0].form.name.clone();
+        let ctx2 = EditorCompletionContext {
+            project: &proj,
+            active_form_idx: Some(0),
+        };
+        let c_ctrl = "http1.Quick";
+        let (_, h_items) =
+            compute_completions(c_ctrl, c_ctrl.chars().count(), &ctx2, false).unwrap();
+        assert!(h_items.iter().any(|i| i.label == "QuickGetStr"));
+        assert!(h_items.iter().any(|i| i.label == "QuickGetSb"));
+
+        let c_qual = format!("{form_name}.http1.Auth");
+        let (_, q_items) =
+            compute_completions(&c_qual, c_qual.chars().count(), &ctx2, false).unwrap();
+        assert!(q_items.iter().any(|i| i.label == "AuthToken"));
     }
 }

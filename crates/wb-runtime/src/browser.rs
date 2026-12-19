@@ -19,9 +19,12 @@ pub const CSC_NAVIGATEBACK: i32 = 2;
 pub const NAV_NO_HISTORY: i64 = 2;
 
 const MAX_HTML_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_CSS_BYTES: u64 = 512 * 1024;
+const MAX_STYLESHEETS_PER_PAGE: usize = 6;
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
-const MAX_IMAGES_PER_PAGE: usize = 16;
+const MAX_IMAGES_PER_PAGE: usize = 48;
 const MAX_IMAGE_DIM: u32 = 1280;
+const CSS_VIEWPORT_WIDTH: f32 = 1200.0;
 const USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) WolfBasic/0.5 (+https://wolfbasic.com)";
 
@@ -55,12 +58,69 @@ pub struct InlineStyle {
     pub code: bool,
     pub small: bool,
     pub link_href: Option<String>,
+    pub color: Option<[u8; 4]>,
+    pub bg_color: Option<[u8; 4]>,
+    pub border_color: Option<[u8; 4]>,
+    pub button_padding: bool,
+    pub no_underline: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct InlineSpan {
     pub text: String,
     pub style: InlineStyle,
+}
+
+#[derive(Debug, Clone)]
+pub struct PageVisualStyle {
+    pub bg_color: [u8; 4],
+    pub text_color: [u8; 4],
+    pub link_color: [u8; 4],
+    pub explicit_bg: bool,
+}
+
+impl Default for PageVisualStyle {
+    fn default() -> Self {
+        Self {
+            bg_color: [255, 255, 255, 255],
+            text_color: [26, 26, 26, 255],
+            link_color: [9, 105, 218, 255],
+            explicit_bg: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BoxStyle {
+    pub bg_color: Option<[u8; 4]>,
+    pub border_color: Option<[u8; 4]>,
+    pub border_top_only: bool,
+    pub border_bottom_only: bool,
+    pub radius: f32,
+    pub padding: f32,
+    pub max_width: Option<f32>,
+    pub center_text: bool,
+}
+
+impl BoxStyle {
+    pub fn is_visual(&self) -> bool {
+        self.bg_color.is_some()
+            || self.border_color.is_some()
+            || self.radius > 0.0
+            || self.padding >= 6.0
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum NavItem {
+    Span(InlineSpan),
+    Image {
+        src: String,
+        alt: String,
+        link_href: Option<String>,
+        width_hint: Option<u32>,
+        height_hint: Option<u32>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +197,8 @@ pub enum DocBlock {
     },
     CodeBlock {
         code: String,
+        spans: Vec<InlineSpan>,
+        style: BoxStyle,
     },
     BlockQuote {
         spans: Vec<InlineSpan>,
@@ -157,6 +219,23 @@ pub enum DocBlock {
         form_idx: usize,
         field_idx: usize,
     },
+    Container {
+        id: Option<String>,
+        style: BoxStyle,
+        children: Vec<DocBlock>,
+    },
+    Columns {
+        id: Option<String>,
+        col_weights: Vec<f32>,
+        gap: f32,
+        style: BoxStyle,
+        columns: Vec<Vec<DocBlock>>,
+    },
+    NavBar {
+        id: Option<String>,
+        items: Vec<NavItem>,
+        style: BoxStyle,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -169,6 +248,7 @@ pub struct ParsedDocument {
     pub raw_html: String,
     pub body_inner_html: String,
     pub body_inner_text: String,
+    pub page_style: PageVisualStyle,
     pub blocks: Vec<DocBlock>,
     pub links: Vec<DomLink>,
     pub images: Vec<DomImage>,
@@ -265,6 +345,7 @@ pub struct WebBrowserState {
     pub history: Vec<String>,
     pub history_pos: Option<usize>,
     pub scroll_to_top: bool,
+    pub scroll_to_anchor: Option<String>,
     pub initial_nav_done: bool,
     write_buffer: String,
     nav_seq: u64,
@@ -298,6 +379,7 @@ impl Default for WebBrowserState {
             history: Vec::new(),
             history_pos: None,
             scroll_to_top: false,
+            scroll_to_anchor: None,
             initial_nav_done: false,
             write_buffer: String::new(),
             nav_seq: 0,
@@ -391,6 +473,7 @@ impl WebBrowserState {
         self.location_name = title.clone();
         self.status_text = "Done".to_string();
         self.scroll_to_top = true;
+        self.scroll_to_anchor = extract_url_fragment(&clean_base);
         if record_history {
             self.push_history(&clean_base);
         }
@@ -462,6 +545,7 @@ impl WebBrowserState {
         {
             self.location_url = req.url.clone();
             self.address_input = req.url.clone();
+            self.scroll_to_anchor = extract_url_fragment(&req.url);
             if req.record_history && (req.flags & NAV_NO_HISTORY == 0) {
                 self.push_history(&req.url);
             }
@@ -688,6 +772,7 @@ impl WebBrowserState {
                     self.status_text = done_status.clone();
                     self.error_message = None;
                     self.scroll_to_top = true;
+                    self.scroll_to_anchor = extract_url_fragment(&final_url);
 
                     if record_history {
                         self.push_history(&final_url);
@@ -781,6 +866,13 @@ impl WebBrowserState {
             if src.is_empty() || self.images.contains_key(src) {
                 continue;
             }
+            if src.starts_with("data:image/") {
+                let slot = decode_data_image_url(src)
+                    .map(|img| ImageSlot::Ready(Arc::new(img)))
+                    .unwrap_or(ImageSlot::Failed);
+                self.images.insert(src.to_string(), slot);
+                continue;
+            }
             if !(src.starts_with("http://")
                 || src.starts_with("https://")
                 || src.starts_with("file://"))
@@ -861,6 +953,49 @@ pub fn resolve_relative_url(base_url: &str, href: &str) -> String {
 
 fn strip_fragment(u: &str) -> Option<&str> {
     Some(u.split('#').next().unwrap_or(u))
+}
+
+fn extract_url_fragment(u: &str) -> Option<String> {
+    u.split_once('#')
+        .map(|(_, f)| f.trim())
+        .filter(|f| !f.is_empty())
+        .map(percent_decode_str)
+}
+
+fn decode_data_image_url(u: &str) -> Option<DecodedImage> {
+    let rest = u.strip_prefix("data:")?;
+    let (meta, payload) = rest.split_once(',')?;
+    let meta_low = meta.to_ascii_lowercase();
+    if !meta_low.starts_with("image/") || meta_low.starts_with("image/svg") {
+        return None;
+    }
+    let bytes = if meta_low.contains(";base64") {
+        use base64::Engine as _;
+        let cleaned: String = payload.chars().filter(|c| !c.is_whitespace()).collect();
+        base64::engine::general_purpose::STANDARD.decode(cleaned).ok()?
+    } else {
+        percent_decode_str(payload).into_bytes()
+    };
+    decode_image_bytes(&bytes)
+}
+
+fn decode_image_bytes(bytes: &[u8]) -> Option<DecodedImage> {
+    let dyn_img = image::load_from_memory(bytes).ok()?;
+    let scaled = if dyn_img.width() > MAX_IMAGE_DIM || dyn_img.height() > MAX_IMAGE_DIM {
+        dyn_img.thumbnail(MAX_IMAGE_DIM, MAX_IMAGE_DIM)
+    } else {
+        dyn_img
+    };
+    let rgba = scaled.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    if width == 0 || height == 0 {
+        return None;
+    }
+    Some(DecodedImage {
+        width,
+        height,
+        rgba: rgba.into_raw(),
+    })
 }
 
 fn decode_data_html_url(u: &str) -> Option<String> {
@@ -974,7 +1109,12 @@ fn run_navigation_worker(
                 } else {
                     text
                 };
-                let doc = parse_html_document(&html, &target_url);
+                let external_css = if is_plain {
+                    String::new()
+                } else {
+                    fetch_linked_stylesheets(&html, &target_url)
+                };
+                let doc = parse_html_document_with_css(&html, &target_url, &external_css);
                 let _ = tx.send(BrowserAsyncMsg::Completed {
                     nav_seq,
                     final_url: target_url,
@@ -1045,6 +1185,12 @@ fn run_navigation_worker(
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("")
                 .to_ascii_lowercase();
+            let content_encoding = resp
+                .headers()
+                .get("content-encoding")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_ascii_lowercase();
 
             let _ = tx.send(BrowserAsyncMsg::Progress {
                 nav_seq,
@@ -1053,12 +1199,12 @@ fn run_navigation_worker(
                 status_text: format!("Downloading {final_url}..."),
             });
 
-            let mut body_bytes = Vec::new();
+            let mut raw_bytes = Vec::new();
             if let Err(e) = resp
                 .body_mut()
                 .as_reader()
                 .take(MAX_HTML_BYTES)
-                .read_to_end(&mut body_bytes)
+                .read_to_end(&mut raw_bytes)
             {
                 let _ = tx.send(BrowserAsyncMsg::Failed {
                     nav_seq,
@@ -1069,11 +1215,12 @@ fn run_navigation_worker(
                 return;
             }
 
-            let body_text = String::from_utf8_lossy(&body_bytes).to_string();
-            let html = if content_type.contains("application/json")
+            let body_bytes = decompress_http_body(&raw_bytes, &content_encoding);
+            let body_text = decode_html_bytes(&body_bytes, &content_type);
+            let is_plain = content_type.contains("application/json")
                 || (content_type.contains("text/plain")
-                    && !body_text.trim_start().starts_with('<'))
-            {
+                    && !body_text.trim_start().starts_with('<'));
+            let html = if is_plain {
                 let formatted = if content_type.contains("json")
                     && let Ok(val) = serde_json::from_str::<serde_json::Value>(&body_text)
                     && let Ok(pretty) = serde_json::to_string_pretty(&val)
@@ -1087,7 +1234,12 @@ fn run_navigation_worker(
                 body_text
             };
 
-            let doc = parse_html_document(&html, &final_url);
+            let external_css = if is_plain {
+                String::new()
+            } else {
+                fetch_linked_stylesheets(&html, &final_url)
+            };
+            let doc = parse_html_document_with_css(&html, &final_url, &external_css);
             let _ = tx.send(BrowserAsyncMsg::Completed {
                 nav_seq,
                 final_url,
@@ -1135,22 +1287,137 @@ fn fetch_and_decode_image(url: &str) -> Option<DecodedImage> {
         buf
     };
 
-    let dyn_img = image::load_from_memory(&bytes).ok()?;
-    let scaled = if dyn_img.width() > MAX_IMAGE_DIM || dyn_img.height() > MAX_IMAGE_DIM {
-        dyn_img.thumbnail(MAX_IMAGE_DIM, MAX_IMAGE_DIM)
-    } else {
-        dyn_img
-    };
-    let rgba = scaled.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    if width == 0 || height == 0 {
-        return None;
+    decode_image_bytes(&bytes)
+}
+
+fn decompress_http_body(raw: &[u8], content_encoding: &str) -> Vec<u8> {
+    if content_encoding.contains("gzip") || (raw.len() >= 2 && raw[0] == 0x1F && raw[1] == 0x8B) {
+        let mut out = Vec::new();
+        if flate2::read::GzDecoder::new(raw)
+            .take(MAX_HTML_BYTES)
+            .read_to_end(&mut out)
+            .is_ok()
+            && !out.is_empty()
+        {
+            return out;
+        }
+    } else if content_encoding.contains("deflate") {
+        let mut out = Vec::new();
+        if flate2::read::DeflateDecoder::new(raw)
+            .take(MAX_HTML_BYTES)
+            .read_to_end(&mut out)
+            .is_ok()
+            && !out.is_empty()
+        {
+            return out;
+        }
     }
-    Some(DecodedImage {
-        width,
-        height,
-        rgba: rgba.into_raw(),
-    })
+    raw.to_vec()
+}
+
+fn decode_html_bytes(bytes: &[u8], content_type: &str) -> String {
+    let ct_low = content_type.to_ascii_lowercase();
+    let is_latin1 = ct_low.contains("iso-8859-1")
+        || ct_low.contains("latin1")
+        || ct_low.contains("latin-1")
+        || ct_low.contains("windows-1252")
+        || ct_low.contains("cp1252");
+    if is_latin1 {
+        return bytes.iter().map(|&b| b as char).collect();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    String::from_utf8_lossy(bytes).to_string()
+}
+
+fn fetch_linked_stylesheets(html: &str, page_url: &str) -> String {
+    let tokens = tokenize_html(html);
+    let mut base_url = page_url.to_string();
+    let mut urls: Vec<String> = Vec::new();
+    for tok in &tokens {
+        if let HtmlToken::StartTag { name, attrs, .. } = tok {
+            if name == "base"
+                && let Some(href) = attr_val(attrs, "href")
+                && !href.trim().is_empty()
+            {
+                base_url = resolve_relative_url(page_url, href);
+            } else if name == "link" {
+                let rel = attr_val(attrs, "rel").unwrap_or("").to_ascii_lowercase();
+                if !rel.split_whitespace().any(|r| r == "stylesheet") {
+                    continue;
+                }
+                let media = attr_val(attrs, "media").unwrap_or("").to_ascii_lowercase();
+                if media.contains("print") && !media.contains("screen") && !media.contains("all") {
+                    continue;
+                }
+                if let Some(href) = attr_val(attrs, "href") {
+                    let trimmed = href.trim();
+                    if !trimmed.is_empty() && !trimmed.starts_with("data:") {
+                        let resolved = resolve_relative_url(&base_url, trimmed);
+                        if (resolved.starts_with("http://")
+                            || resolved.starts_with("https://")
+                            || resolved.starts_with("file://"))
+                            && !urls.contains(&resolved)
+                        {
+                            urls.push(resolved);
+                            if urls.len() >= MAX_STYLESHEETS_PER_PAGE {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if urls.is_empty() {
+        return String::new();
+    }
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(8)))
+        .http_status_as_error(false)
+        .max_redirects(4)
+        .build();
+    let agent: ureq::Agent = agent.into();
+    let mut combined = String::new();
+    for css_url in urls {
+        let fetched = if css_url.starts_with("file://") {
+            Url::parse(&css_url)
+                .ok()
+                .and_then(|u| u.to_file_path().ok())
+                .and_then(|p| std::fs::read(&p).ok())
+        } else {
+            agent
+                .get(&css_url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "text/css,*/*;q=0.1")
+                .call()
+                .ok()
+                .and_then(|mut resp| {
+                    if resp.status().as_u16() >= 400 {
+                        return None;
+                    }
+                    let enc = resp
+                        .headers()
+                        .get("content-encoding")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    let mut buf = Vec::new();
+                    resp.body_mut()
+                        .as_reader()
+                        .take(MAX_CSS_BYTES)
+                        .read_to_end(&mut buf)
+                        .ok()?;
+                    Some(decompress_http_body(&buf, &enc))
+                })
+        };
+        if let Some(bytes) = fetched {
+            combined.push_str(&String::from_utf8_lossy(&bytes));
+            combined.push('\n');
+        }
+    }
+    combined
 }
 
 fn wrap_plain_text_as_html(title: &str, text: &str) -> String {
@@ -1505,47 +1772,2291 @@ fn resolve_html_entity(ent: &str) -> Option<String> {
     Some(s.to_string())
 }
 
-#[derive(Clone)]
-enum ListFrame {
-    Unordered,
-    Ordered(usize),
+// ─── Pure-Rust CSS3 Cascade & Selector Engine ────────────────────────────────
+
+#[derive(Debug, Clone)]
+struct CssSimpleSelector {
+    tag: Option<String>,
+    id: Option<String>,
+    classes: Vec<String>,
+    attrs: Vec<(String, Option<String>)>,
 }
 
-struct TableBuilder {
-    in_header: bool,
-    headers: Vec<Vec<InlineSpan>>,
-    rows: Vec<Vec<Vec<InlineSpan>>>,
-    current_row: Vec<Vec<InlineSpan>>,
-    current_cell: Vec<InlineSpan>,
-    in_cell: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CssCombinator {
+    Descendant,
+    Child,
 }
 
-struct SelectBuilder {
-    name: String,
-    id: String,
-    options: Vec<(String, String)>,
-    selected_value: Option<String>,
-    current_opt_val: Option<String>,
-    current_opt_selected: bool,
-    current_opt_text: String,
+#[derive(Debug, Clone)]
+struct CssSelector {
+    parts: Vec<(Option<CssCombinator>, CssSimpleSelector)>,
+    specificity: (u16, u16, u16),
 }
 
-struct ButtonBuilder {
-    name: String,
-    id: String,
-    btn_type: String,
+#[derive(Debug, Clone)]
+struct CssDecl {
+    prop: String,
     value: String,
-    label_buf: String,
+    important: bool,
+    order: usize,
+    specificity: (u16, u16, u16),
 }
 
-struct OpenIdTracker {
-    id: String,
-    tag_name: String,
-    attrs: HashMap<String, String>,
-    text_buf: String,
+#[derive(Debug, Clone)]
+struct CssRule {
+    selector: CssSelector,
+    decls: Vec<(String, String, bool)>,
+    order: usize,
+}
+
+#[derive(Debug, Default)]
+struct CssStylesheet {
+    rules: Vec<CssRule>,
+}
+
+fn strip_css_comments(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    while i < len {
+        if i + 1 < len && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < len && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(len);
+            continue;
+        }
+        let ch = css[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn find_matching_brace(s: &str, open_idx: usize) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut depth = 0usize;
+    let mut i = open_idx;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'{' {
+            depth += 1;
+        } else if b == b'}' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn media_query_matches(query: &str, viewport_w: f32, prefers_dark: bool) -> bool {
+    let q_low = query.trim().to_ascii_lowercase();
+    if q_low.is_empty() || q_low == "all" {
+        return true;
+    }
+    // Any comma-separated branch matching is sufficient.
+    for branch in q_low.split(',') {
+        let b = branch.trim();
+        if b.is_empty() {
+            continue;
+        }
+        if b.contains("print") && !b.contains("screen") && !b.contains("all") {
+            continue;
+        }
+        if b.contains("prefers-reduced-motion") {
+            continue;
+        }
+        if b.contains("prefers-color-scheme") {
+            let wants_dark = b.contains("dark");
+            let wants_light = b.contains("light");
+            if (wants_dark && !prefers_dark) || (wants_light && prefers_dark) {
+                continue;
+            }
+        }
+        let mut ok = true;
+        let mut pos = 0usize;
+        while let Some(rel_open) = b[pos..].find('(') {
+            let open = pos + rel_open;
+            let Some(rel_close) = b[open + 1..].find(')') else {
+                break;
+            };
+            let close = open + 1 + rel_close;
+            let cond = b[open + 1..close].trim();
+            if let Some((k, v)) = cond.split_once(':') {
+                let kl = k.trim();
+                let vl = v.trim();
+                if kl == "min-width"
+                    && let Some(px) = parse_css_length_px(vl)
+                    && viewport_w < px
+                {
+                    ok = false;
+                    break;
+                }
+                if kl == "max-width"
+                    && let Some(px) = parse_css_length_px(vl)
+                    && viewport_w > px
+                {
+                    ok = false;
+                    break;
+                }
+            }
+            pos = close + 1;
+        }
+        if ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_ignored_pseudo_selector(sel: &str) -> bool {
+    let low = sel.to_ascii_lowercase();
+    [
+        ":hover",
+        ":focus",
+        ":active",
+        ":visited",
+        ":target",
+        "::before",
+        "::after",
+        "::placeholder",
+        "::selection",
+        "::backdrop",
+        "::-webkit-",
+        "::-moz-",
+    ]
+    .iter()
+    .any(|p| low.contains(p))
+}
+
+fn parse_simple_selector(raw: &str) -> Option<(CssSimpleSelector, (u16, u16, u16))> {
+    let mut s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if is_ignored_pseudo_selector(s) {
+        return None;
+    }
+    // Strip harmless functional/structural pseudos like :root, :not(...)
+    let mut tag: Option<String> = None;
+    let mut id: Option<String> = None;
+    let mut classes: Vec<String> = Vec::new();
+    let mut attrs: Vec<(String, Option<String>)> = Vec::new();
+    let mut spec_id = 0u16;
+    let mut spec_cls = 0u16;
+    let mut spec_tag = 0u16;
+
+    // Normalize :root to html
+    if s.eq_ignore_ascii_case(":root") {
+        s = "html";
+    }
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        match bytes[i] {
+            b'*' => {
+                i += 1;
+            }
+            b'#' => {
+                i += 1;
+                let start = i;
+                while i < len
+                    && !matches!(bytes[i], b'.' | b'#' | b'[' | b':' | b' ' | b'>')
+                {
+                    i += 1;
+                }
+                let val = s[start..i].to_string();
+                if !val.is_empty() {
+                    id = Some(val.to_ascii_lowercase());
+                    spec_id += 1;
+                }
+            }
+            b'.' => {
+                i += 1;
+                let start = i;
+                while i < len
+                    && !matches!(bytes[i], b'.' | b'#' | b'[' | b':' | b' ' | b'>')
+                {
+                    i += 1;
+                }
+                let val = s[start..i].to_ascii_lowercase();
+                if !val.is_empty() {
+                    classes.push(val);
+                    spec_cls += 1;
+                }
+            }
+            b'[' => {
+                i += 1;
+                let start = i;
+                while i < len && bytes[i] != b']' {
+                    i += 1;
+                }
+                let inner = s[start..i].trim();
+                if i < len {
+                    i += 1;
+                }
+                if let Some((ak, av)) = inner.split_once('=') {
+                    let key = ak.trim().trim_end_matches(['~', '^', '$', '*', '|']).to_ascii_lowercase();
+                    let val = av.trim().trim_matches(['"', '\'']).to_string();
+                    if !key.is_empty() {
+                        attrs.push((key, Some(val)));
+                        spec_cls += 1;
+                    }
+                } else if !inner.is_empty() {
+                    attrs.push((inner.to_ascii_lowercase(), None));
+                    spec_cls += 1;
+                }
+            }
+            b':' => {
+                // Skip simple pseudo-class like :root, :first-child, :last-child, :not(...)
+                i += 1;
+                let start = i;
+                while i < len && !matches!(bytes[i], b'.' | b'#' | b'[' | b':' | b'(' | b' ') {
+                    i += 1;
+                }
+                let pname = s[start..i].to_ascii_lowercase();
+                if i < len && bytes[i] == b'(' {
+                    let mut depth = 1usize;
+                    i += 1;
+                    while i < len && depth > 0 {
+                        if bytes[i] == b'(' {
+                            depth += 1;
+                        } else if bytes[i] == b')' {
+                            depth -= 1;
+                        }
+                        i += 1;
+                    }
+                }
+                if pname == "root" && tag.is_none() {
+                    tag = Some("html".to_string());
+                    spec_cls += 1;
+                }
+            }
+            _ => {
+                let start = i;
+                while i < len
+                    && !matches!(bytes[i], b'.' | b'#' | b'[' | b':' | b' ' | b'>')
+                {
+                    i += 1;
+                }
+                let val = s[start..i].to_ascii_lowercase();
+                if !val.is_empty() {
+                    tag = Some(val);
+                    spec_tag += 1;
+                }
+            }
+        }
+    }
+
+    if tag.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() {
+        return None;
+    }
+
+    Some((
+        CssSimpleSelector {
+            tag,
+            id,
+            classes,
+            attrs,
+        },
+        (spec_id, spec_cls, spec_tag),
+    ))
+}
+
+fn parse_css_selector(raw: &str) -> Option<CssSelector> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || is_ignored_pseudo_selector(trimmed) {
+        return None;
+    }
+    // Reject sibling combinators (~, +) conservatively to avoid false matches
+    if trimmed.contains('~') || trimmed.contains('+') {
+        return None;
+    }
+
+    // Tokenize into compound parts separated by whitespace or '>'
+    let mut parts: Vec<(Option<CssCombinator>, CssSimpleSelector)> = Vec::new();
+    let mut total_spec = (0u16, 0u16, 0u16);
+    let bytes = trimmed.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    let mut pending_comb: Option<CssCombinator> = None;
+
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        if bytes[i] == b'>' {
+            pending_comb = Some(CssCombinator::Child);
+            i += 1;
+            continue;
+        }
+        let start = i;
+        let mut bracket_depth = 0usize;
+        let mut paren_depth = 0usize;
+        while i < len {
+            let b = bytes[i];
+            if b == b'[' {
+                bracket_depth += 1;
+            } else if b == b']' {
+                bracket_depth = bracket_depth.saturating_sub(1);
+            } else if b == b'(' {
+                paren_depth += 1;
+            } else if b == b')' {
+                paren_depth = paren_depth.saturating_sub(1);
+            } else if bracket_depth == 0
+                && paren_depth == 0
+                && (b.is_ascii_whitespace() || b == b'>')
+            {
+                break;
+            }
+            i += 1;
+        }
+        let token = &trimmed[start..i];
+        let (simple, sp) = parse_simple_selector(token)?;
+        total_spec.0 += sp.0;
+        total_spec.1 += sp.1;
+        total_spec.2 += sp.2;
+        let comb = if parts.is_empty() {
+            None
+        } else {
+            Some(pending_comb.unwrap_or(CssCombinator::Descendant))
+        };
+        parts.push((comb, simple));
+        pending_comb = None;
+    }
+
+    if parts.is_empty() {
+        None
+    } else {
+        Some(CssSelector {
+            parts,
+            specificity: total_spec,
+        })
+    }
+}
+
+fn parse_css_declarations(block: &str) -> Vec<(String, String, bool)> {
+    let mut decls = Vec::new();
+    let mut start = 0usize;
+    let mut paren = 0usize;
+    let mut quote: Option<u8> = None;
+    let bytes = block.as_bytes();
+    for i in 0..=bytes.len() {
+        let is_end = i == bytes.len();
+        if !is_end {
+            let b = bytes[i];
+            if let Some(q) = quote {
+                if b == q {
+                    quote = None;
+                }
+                continue;
+            }
+            if b == b'"' || b == b'\'' {
+                quote = Some(b);
+                continue;
+            }
+            if b == b'(' {
+                paren += 1;
+                continue;
+            }
+            if b == b')' {
+                paren = paren.saturating_sub(1);
+                continue;
+            }
+        }
+        if is_end || (bytes[i] == b';' && paren == 0) {
+            let item = block[start..i].trim();
+            start = i + 1;
+            if let Some((prop_raw, val_raw)) = item.split_once(':') {
+                let prop = prop_raw.trim().to_ascii_lowercase();
+                let mut val = val_raw.trim().to_string();
+                let mut important = false;
+                if let Some(stripped) = val
+                    .strip_suffix("!important")
+                    .or_else(|| {
+                        if val.to_ascii_lowercase().ends_with("!important") {
+                            Some(&val[..val.len() - "!important".len()])
+                        } else {
+                            None
+                        }
+                    })
+                {
+                    val = stripped.trim().to_string();
+                    important = true;
+                }
+                if !prop.is_empty() && !val.is_empty() {
+                    decls.push((prop, val, important));
+                }
+            }
+        }
+    }
+    decls
+}
+
+fn parse_css_rules_into(
+    css: &str,
+    viewport_w: f32,
+    prefers_dark: bool,
+    out: &mut Vec<CssRule>,
+    order: &mut usize,
+) {
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        if bytes[i] == b'@' {
+            // Find '{' or ';'
+            let start = i;
+            while i < len && bytes[i] != b'{' && bytes[i] != b';' {
+                i += 1;
+            }
+            if i >= len {
+                break;
+            }
+            if bytes[i] == b';' {
+                i += 1;
+                continue;
+            }
+            let header = css[start..i].trim();
+            let Some(close) = find_matching_brace(css, i) else {
+                break;
+            };
+            let inner = &css[i + 1..close];
+            let hdr_low = header.to_ascii_lowercase();
+            if let Some(query) = hdr_low.strip_prefix("@media")
+                && media_query_matches(query, viewport_w, prefers_dark)
+            {
+                parse_css_rules_into(inner, viewport_w, prefers_dark, out, order);
+            }
+            i = close + 1;
+            continue;
+        }
+
+        let sel_start = i;
+        while i < len && bytes[i] != b'{' && bytes[i] != b'}' {
+            i += 1;
+        }
+        if i >= len || bytes[i] == b'}' {
+            i += 1;
+            continue;
+        }
+        let sel_list = css[sel_start..i].trim();
+        let Some(close) = find_matching_brace(css, i) else {
+            break;
+        };
+        let body = &css[i + 1..close];
+        let decls = parse_css_declarations(body);
+        if !decls.is_empty() {
+            for sel_raw in sel_list.split(',') {
+                if let Some(selector) = parse_css_selector(sel_raw) {
+                    *order += 1;
+                    out.push(CssRule {
+                        selector,
+                        decls: decls.clone(),
+                        order: *order,
+                    });
+                }
+            }
+        }
+        i = close + 1;
+    }
+}
+
+fn parse_css_stylesheet(css: &str, viewport_w: f32, prefers_dark: bool) -> CssStylesheet {
+    let clean = strip_css_comments(css);
+    let mut rules = Vec::new();
+    let mut order = 0usize;
+    parse_css_rules_into(&clean, viewport_w, prefers_dark, &mut rules, &mut order);
+    CssStylesheet { rules }
+}
+
+fn simple_selector_matches(
+    sel: &CssSimpleSelector,
+    tag: &str,
+    attrs: &[(String, String)],
+) -> bool {
+    if let Some(ref req_tag) = sel.tag
+        && !req_tag.eq_ignore_ascii_case(tag)
+    {
+        return false;
+    }
+    if let Some(ref req_id) = sel.id {
+        let actual_id = attr_val(attrs, "id").unwrap_or("");
+        if !actual_id.eq_ignore_ascii_case(req_id) {
+            return false;
+        }
+    }
+    if !sel.classes.is_empty() {
+        let cls_attr = attr_val(attrs, "class").unwrap_or("");
+        for req_cls in &sel.classes {
+            if !cls_attr
+                .split_whitespace()
+                .any(|c| c.eq_ignore_ascii_case(req_cls))
+            {
+                return false;
+            }
+        }
+    }
+    for (ak, av_opt) in &sel.attrs {
+        let Some(actual) = attr_val(attrs, ak) else {
+            return false;
+        };
+        if let Some(expected) = av_opt
+            && !actual.eq_ignore_ascii_case(expected)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn selector_matches_stack(
+    sel: &CssSelector,
+    stack: &[(String, Vec<(String, String)>)],
+) -> bool {
+    if stack.is_empty() || sel.parts.is_empty() {
+        return false;
+    }
+    let mut p_idx = sel.parts.len() - 1;
+    let mut s_idx = stack.len() - 1;
+    if !simple_selector_matches(&sel.parts[p_idx].1, &stack[s_idx].0, &stack[s_idx].1) {
+        return false;
+    }
+    while p_idx > 0 {
+        let comb = sel.parts[p_idx].0.unwrap_or(CssCombinator::Descendant);
+        p_idx -= 1;
+        if s_idx == 0 {
+            return false;
+        }
+        match comb {
+            CssCombinator::Child => {
+                s_idx -= 1;
+                if !simple_selector_matches(&sel.parts[p_idx].1, &stack[s_idx].0, &stack[s_idx].1)
+                {
+                    return false;
+                }
+            }
+            CssCombinator::Descendant => {
+                let mut matched = false;
+                while s_idx > 0 {
+                    s_idx -= 1;
+                    if simple_selector_matches(
+                        &sel.parts[p_idx].1,
+                        &stack[s_idx].0,
+                        &stack[s_idx].1,
+                    ) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if !matched {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn apply_decl_winning(map: &mut HashMap<String, CssDecl>, incoming: CssDecl) {
+    let replace = match map.get(&incoming.prop) {
+        None => true,
+        Some(existing) => {
+            (incoming.important, incoming.specificity, incoming.order)
+                >= (existing.important, existing.specificity, existing.order)
+        }
+    };
+    if replace {
+        map.insert(incoming.prop.clone(), incoming);
+    }
+}
+
+fn compute_element_css(
+    sheet: &CssStylesheet,
+    stack: &[(String, Vec<(String, String)>)],
+    inline_style: Option<&str>,
+    vars: &HashMap<String, String>,
+) -> HashMap<String, String> {
+    let mut winners: HashMap<String, CssDecl> = HashMap::new();
+    for rule in &sheet.rules {
+        if selector_matches_stack(&rule.selector, stack) {
+            for (prop, val, important) in &rule.decls {
+                apply_decl_winning(
+                    &mut winners,
+                    CssDecl {
+                        prop: prop.clone(),
+                        value: val.clone(),
+                        important: *important,
+                        order: rule.order,
+                        specificity: rule.selector.specificity,
+                    },
+                );
+            }
+        }
+    }
+    if let Some(style_str) = inline_style {
+        for (idx, (prop, val, important)) in parse_css_declarations(style_str).into_iter().enumerate()
+        {
+            apply_decl_winning(
+                &mut winners,
+                CssDecl {
+                    prop,
+                    value: val,
+                    important,
+                    order: usize::MAX - 1024 + idx.min(1023),
+                    specificity: (u16::MAX, 0, 0),
+                },
+            );
+        }
+    }
+    winners
+        .into_iter()
+        .map(|(k, d)| (k, resolve_css_vars(&d.value, vars, 0)))
+        .collect()
+}
+
+fn resolve_css_vars(raw: &str, vars: &HashMap<String, String>, depth: usize) -> String {
+    if depth >= 8 || !raw.contains("var(") {
+        return raw.to_string();
+    }
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(pos) = rest.find("var(") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        let mut paren = 1usize;
+        let mut end = None;
+        for (bi, ch) in after.char_indices() {
+            if ch == '(' {
+                paren += 1;
+            } else if ch == ')' {
+                paren -= 1;
+                if paren == 0 {
+                    end = Some(bi);
+                    break;
+                }
+            }
+        }
+        let Some(end_idx) = end else {
+            out.push_str(&rest[pos..]);
+            return out;
+        };
+        let inside = after[..end_idx].trim();
+        let (name_part, fallback) = if let Some((n, fb)) = inside.split_once(',') {
+            (n.trim(), Some(fb.trim()))
+        } else {
+            (inside, None)
+        };
+        if let Some(val) = vars.get(&name_part.to_ascii_lowercase()) {
+            out.push_str(&resolve_css_vars(val, vars, depth + 1));
+        } else if let Some(fb) = fallback {
+            out.push_str(&resolve_css_vars(fb, vars, depth + 1));
+        }
+        rest = &after[end_idx + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn parse_css_length_px(raw: &str) -> Option<f32> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s == "0" {
+        return Some(0.0);
+    }
+    if let Some(n) = s.strip_suffix("px") {
+        return n.trim().parse::<f32>().ok();
+    }
+    if let Some(n) = s.strip_suffix("rem").or_else(|| s.strip_suffix("em")) {
+        return n.trim().parse::<f32>().ok().map(|v| v * 16.0);
+    }
+    None
+}
+
+fn parse_css_color(raw: &str) -> Option<[u8; 4]> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.is_empty() || s == "transparent" || s == "none" || s == "inherit" || s == "initial" {
+        return None;
+    }
+    if let Some(hex) = s.strip_prefix('#') {
+        return match hex.len() {
+            3 => {
+                let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+                let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+                let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+                Some([r, g, b, 255])
+            }
+            4 => {
+                let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+                let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+                let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+                let a = u8::from_str_radix(&hex[3..4], 16).ok()? * 17;
+                Some([r, g, b, a])
+            }
+            6 => {
+                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+                Some([r, g, b, 255])
+            }
+            8 => {
+                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+                let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
+                Some([r, g, b, a])
+            }
+            _ => None,
+        };
+    }
+    if let Some(inner) = s
+        .strip_prefix("rgba(")
+        .or_else(|| s.strip_prefix("rgb("))
+        .and_then(|r| r.strip_suffix(')'))
+    {
+        let parts: Vec<&str> = inner
+            .split([',', '/', ' '])
+            .filter(|p| !p.is_empty())
+            .collect();
+        if parts.len() >= 3 {
+            let r = parts[0].trim().parse::<f32>().ok()?.clamp(0.0, 255.0) as u8;
+            let g = parts[1].trim().parse::<f32>().ok()?.clamp(0.0, 255.0) as u8;
+            let b = parts[2].trim().parse::<f32>().ok()?.clamp(0.0, 255.0) as u8;
+            let a = if let Some(ap) = parts.get(3) {
+                let av = ap.trim().parse::<f32>().ok()?;
+                (av.clamp(0.0, 1.0) * 255.0) as u8
+            } else {
+                255
+            };
+            return Some([r, g, b, a]);
+        }
+    }
+    if let Some(inner) = s
+        .strip_prefix("hsla(")
+        .or_else(|| s.strip_prefix("hsl("))
+        .and_then(|r| r.strip_suffix(')'))
+    {
+        let parts: Vec<&str> = inner
+            .split([',', '/', ' '])
+            .filter(|p| !p.is_empty())
+            .collect();
+        if parts.len() >= 3 {
+            let h = parts[0]
+                .trim_end_matches("deg")
+                .parse::<f32>()
+                .ok()?
+                .rem_euclid(360.0);
+            let sat = parts[1].trim_end_matches('%').parse::<f32>().ok()? / 100.0;
+            let lit = parts[2].trim_end_matches('%').parse::<f32>().ok()? / 100.0;
+            let c = (1.0 - (2.0 * lit - 1.0).abs()) * sat;
+            let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
+            let m = lit - c * 0.5;
+            let (r1, g1, b1) = match h as i32 {
+                0..=59 => (c, x, 0.0),
+                60..=119 => (x, c, 0.0),
+                120..=179 => (0.0, c, x),
+                180..=239 => (0.0, x, c),
+                240..=299 => (x, 0.0, c),
+                _ => (c, 0.0, x),
+            };
+            let a = if let Some(ap) = parts.get(3) {
+                (ap.parse::<f32>().ok()?.clamp(0.0, 1.0) * 255.0) as u8
+            } else {
+                255
+            };
+            return Some([
+                ((r1 + m) * 255.0).clamp(0.0, 255.0) as u8,
+                ((g1 + m) * 255.0).clamp(0.0, 255.0) as u8,
+                ((b1 + m) * 255.0).clamp(0.0, 255.0) as u8,
+                a,
+            ]);
+        }
+    }
+    if (s.starts_with("linear-gradient(") || s.starts_with("radial-gradient("))
+        && let Some(open) = s.find('(')
+        && let Some(close) = s.rfind(')')
+    {
+        for tok in s[open + 1..close].split(',') {
+            let candidate = tok.split_whitespace().next().unwrap_or("");
+            if let Some(c) = parse_css_color(candidate) {
+                return Some(c);
+            }
+        }
+    }
+    // Extract first color token from shorthand like "1px solid #37414e"
+    if s.contains(' ') {
+        for tok in s.split_whitespace() {
+            if let Some(c) = parse_css_color(tok) {
+                return Some(c);
+            }
+        }
+        return None;
+    }
+    let named = match s.as_str() {
+        "white" => [255, 255, 255, 255],
+        "black" => [0, 0, 0, 255],
+        "red" => [220, 38, 38, 255],
+        "green" => [22, 163, 74, 255],
+        "blue" => [37, 99, 235, 255],
+        "yellow" => [234, 179, 8, 255],
+        "orange" => [234, 88, 12, 255],
+        "purple" => [147, 51, 234, 255],
+        "gray" | "grey" => [128, 128, 128, 255],
+        "silver" => [192, 192, 192, 255],
+        "navy" => [0, 0, 128, 255],
+        "teal" => [0, 128, 128, 255],
+        "cyan" | "aqua" => [0, 255, 255, 255],
+        "maroon" => [128, 0, 0, 255],
+        "olive" => [128, 128, 0, 255],
+        "lime" => [0, 255, 0, 255],
+        "whitesmoke" => [245, 245, 245, 255],
+        "lightgray" | "lightgrey" => [211, 211, 211, 255],
+        "darkgray" | "darkgrey" => [169, 169, 169, 255],
+        _ => return None,
+    };
+    Some(named)
+}
+
+fn parse_grid_weights(raw: &str) -> Vec<f32> {
+    let s = raw.trim().to_ascii_lowercase();
+    if let Some(open) = s.find("repeat(")
+        && let Some(close) = s[open + 7..].find(')')
+    {
+        let inner = &s[open + 7..open + 7 + close];
+        if let Some((cnt_str, _)) = inner.split_once(',')
+            && let Ok(n) = cnt_str.trim().parse::<usize>()
+            && (2..=6).contains(&n)
+        {
+            return vec![1.0; n];
+        }
+    }
+    let mut weights = Vec::new();
+    for tok in s.split_whitespace() {
+        if let Some(fr) = tok.strip_suffix("fr") {
+            if let Ok(v) = fr.parse::<f32>()
+                && v > 0.0
+            {
+                weights.push(v);
+            }
+        } else if let Some(px) = parse_css_length_px(tok) {
+            if px > 20.0 {
+                weights.push((px / 240.0).clamp(0.4, 3.0));
+            }
+        } else if let Some(pct) = tok.strip_suffix('%')
+            && let Ok(v) = pct.parse::<f32>()
+            && v > 0.0
+        {
+            weights.push((v / 50.0).clamp(0.3, 3.0));
+        }
+    }
+    if weights.len() >= 2 {
+        weights
+    } else {
+        Vec::new()
+    }
+}
+
+fn css_hides_element(tag: &str, attrs: &[(String, String)], css: &HashMap<String, String>) -> bool {
+    if attrs.iter().any(|(k, _)| k == "hidden") {
+        return true;
+    }
+    if matches!(
+        tag,
+        "head" | "script" | "style" | "noscript" | "svg" | "template" | "meta" | "link" | "base"
+    ) {
+        return true;
+    }
+    let cls_low = attr_val(attrs, "class").unwrap_or("").to_ascii_lowercase();
+    if cls_low
+        .split_whitespace()
+        .any(|c| matches!(c, "sr-only" | "visually-hidden" | "skip-link"))
+    {
+        return true;
+    }
+    if let Some(disp) = css.get("display")
+        && disp.trim().eq_ignore_ascii_case("none")
+    {
+        return true;
+    }
+    if let Some(vis) = css.get("visibility")
+        && vis.trim().eq_ignore_ascii_case("hidden")
+    {
+        return true;
+    }
+    if let Some(left) = css.get("left")
+        && let Some(px) = parse_css_length_px(left)
+        && px <= -500.0
+    {
+        return true;
+    }
+    if let Some(clip) = css.get("clip")
+        && clip.replace(' ', "").contains("rect(0,0,0,0)")
+    {
+        return true;
+    }
+    if let (Some(w), Some(h)) = (css.get("width"), css.get("height"))
+        && parse_css_length_px(w).is_some_and(|v| v <= 1.0)
+        && parse_css_length_px(h).is_some_and(|v| v <= 1.0)
+        && css.get("overflow").is_some_and(|o| o.contains("hidden"))
+    {
+        return true;
+    }
+    false
+}
+
+fn is_decorative_aria_hidden(tag: &str, attrs: &[(String, String)], text_len: usize) -> bool {
+    attr_val(attrs, "aria-hidden").is_some_and(|v| v.eq_ignore_ascii_case("true"))
+        && matches!(tag, "i" | "svg" | "span" | "div")
+        && text_len <= 4
+}
+
+fn css_box_style(css: &HashMap<String, String>) -> BoxStyle {
+    let bg_color = css
+        .get("background-color")
+        .and_then(|v| parse_css_color(v))
+        .or_else(|| css.get("background").and_then(|v| parse_css_color(v)));
+    let mut border_color = css
+        .get("border-color")
+        .and_then(|v| parse_css_color(v))
+        .or_else(|| css.get("border").and_then(|v| parse_css_color(v)));
+    let mut border_top_only = false;
+    let mut border_bottom_only = false;
+    if border_color.is_none() {
+        if let Some(bt) = css.get("border-top").and_then(|v| parse_css_color(v)) {
+            border_color = Some(bt);
+            border_top_only = true;
+        }
+        if let Some(bb) = css.get("border-bottom").and_then(|v| parse_css_color(v)) {
+            border_color = Some(bb);
+            border_bottom_only = !border_top_only;
+            if border_top_only {
+                border_top_only = false;
+                border_bottom_only = false;
+            }
+        }
+    }
+    let radius = css
+        .get("border-radius")
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(parse_css_length_px)
+        .unwrap_or(0.0)
+        .clamp(0.0, 16.0);
+    let padding = css
+        .get("padding")
+        .or_else(|| css.get("padding-left"))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(parse_css_length_px)
+        .unwrap_or(0.0)
+        .clamp(0.0, 28.0);
+    let max_width = css
+        .get("max-width")
+        .and_then(|v| parse_css_length_px(v));
+    let center_text = css
+        .get("text-align")
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("center"));
+    BoxStyle {
+        bg_color,
+        border_color,
+        border_top_only,
+        border_bottom_only,
+        radius,
+        padding,
+        max_width,
+        center_text,
+    }
+}
+
+fn css_is_bold(css: &HashMap<String, String>) -> bool {
+    css.get("font-weight").is_some_and(|w| {
+        let wl = w.trim().to_ascii_lowercase();
+        wl == "bold" || wl == "bolder" || wl.parse::<i32>().is_ok_and(|n| n >= 600)
+    })
+}
+
+// ─── Lightweight DOM Tree Builder & Visual Layout Walker ─────────────────────
+
+#[derive(Debug)]
+enum RawNode {
+    Element {
+        tag: String,
+        attrs: Vec<(String, String)>,
+        children: Vec<RawNode>,
+    },
+    Text(String),
+}
+
+impl RawNode {
+    fn plain_text(&self) -> String {
+        match self {
+            RawNode::Text(t) => t.clone(),
+            RawNode::Element { children, .. } => {
+                let mut out = String::new();
+                for c in children {
+                    out.push_str(&c.plain_text());
+                }
+                out
+            }
+        }
+    }
+}
+
+type OpenDomElement = (String, Vec<(String, String)>, Vec<RawNode>);
+
+fn build_raw_dom(tokens: Vec<HtmlToken>) -> (Vec<RawNode>, String, String) {
+    let mut root_children: Vec<RawNode> = Vec::new();
+    let mut stack: Vec<OpenDomElement> = Vec::new();
+    let mut title = String::new();
+    let mut inline_css = String::new();
+
+    let push_node = |node: RawNode,
+                     stack: &mut Vec<OpenDomElement>,
+                     root: &mut Vec<RawNode>| {
+        if let Some((_, _, kids)) = stack.last_mut() {
+            kids.push(node);
+        } else {
+            root.push(node);
+        }
+    };
+
+    let close_top = |stack: &mut Vec<OpenDomElement>,
+                     root: &mut Vec<RawNode>,
+                     title: &mut String,
+                     inline_css: &mut String| {
+        if let Some((tag, attrs, children)) = stack.pop() {
+            if tag == "title" && title.is_empty() {
+                let mut buf = String::new();
+                for c in &children {
+                    buf.push_str(&c.plain_text());
+                }
+                *title = collapse_whitespace(&buf).trim().to_string();
+            } else if tag == "style" {
+                for c in &children {
+                    inline_css.push_str(&c.plain_text());
+                    inline_css.push('\n');
+                }
+            }
+            push_node(RawNode::Element { tag, attrs, children }, stack, root);
+        }
+    };
+
+    for tok in tokens {
+        match tok {
+            HtmlToken::StartTag {
+                name,
+                attrs,
+                self_closing,
+            } => {
+                // Implicitly close common unclosed HTML tags
+                let auto_close = match name.as_str() {
+                    "li" => stack.last().is_some_and(|(t, _, _)| t == "li"),
+                    "option" => stack.last().is_some_and(|(t, _, _)| t == "option"),
+                    "td" | "th" => stack.last().is_some_and(|(t, _, _)| t == "td" || t == "th"),
+                    "tr" => stack
+                        .last()
+                        .is_some_and(|(t, _, _)| t == "tr" || t == "td" || t == "th"),
+                    "p" => stack.last().is_some_and(|(t, _, _)| t == "p"),
+                    _ => false,
+                };
+                if auto_close {
+                    close_top(&mut stack, &mut root_children, &mut title, &mut inline_css);
+                    if name == "tr" && stack.last().is_some_and(|(t, _, _)| t == "tr") {
+                        close_top(&mut stack, &mut root_children, &mut title, &mut inline_css);
+                    }
+                }
+                if self_closing {
+                    push_node(
+                        RawNode::Element {
+                            tag: name,
+                            attrs,
+                            children: Vec::new(),
+                        },
+                        &mut stack,
+                        &mut root_children,
+                    );
+                } else {
+                    stack.push((name, attrs, Vec::new()));
+                }
+            }
+            HtmlToken::EndTag { name } => {
+                if let Some(pos) = stack.iter().rposition(|(t, _, _)| t == &name) {
+                    while stack.len() > pos {
+                        close_top(&mut stack, &mut root_children, &mut title, &mut inline_css);
+                    }
+                }
+            }
+            HtmlToken::Text(t) => {
+                push_node(RawNode::Text(t), &mut stack, &mut root_children);
+            }
+        }
+    }
+    while !stack.is_empty() {
+        close_top(&mut stack, &mut root_children, &mut title, &mut inline_css);
+    }
+
+    (root_children, title, inline_css)
+}
+
+fn find_element_attrs<'a>(nodes: &'a [RawNode], target_tag: &str) -> Option<&'a [(String, String)]> {
+    for n in nodes {
+        if let RawNode::Element { tag, attrs, children } = n {
+            if tag == target_tag {
+                return Some(attrs.as_slice());
+            }
+            if let Some(found) = find_element_attrs(children, target_tag) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn collect_css_vars(
+    sheet: &CssStylesheet,
+    html_attrs: &[(String, String)],
+    body_attrs: &[(String, String)],
+) -> HashMap<String, String> {
+    let mut decls: HashMap<String, CssDecl> = HashMap::new();
+    let html_stack = vec![("html".to_string(), html_attrs.to_vec())];
+    let body_stack = vec![
+        ("html".to_string(), html_attrs.to_vec()),
+        ("body".to_string(), body_attrs.to_vec()),
+    ];
+    for rule in &sheet.rules {
+        let matches = selector_matches_stack(&rule.selector, &html_stack)
+            || selector_matches_stack(&rule.selector, &body_stack);
+        if !matches {
+            continue;
+        }
+        // Only apply root/theme selectors when collecting custom properties
+        let last = &rule.selector.parts[rule.selector.parts.len() - 1].1;
+        let is_root_like = last.tag.as_deref() == Some("html")
+            || last.tag.as_deref() == Some("body")
+            || (last.tag.is_none() && !last.attrs.is_empty());
+        if !is_root_like {
+            continue;
+        }
+        for (prop, val, important) in &rule.decls {
+            if prop.starts_with("--") {
+                apply_decl_winning(
+                    &mut decls,
+                    CssDecl {
+                        prop: prop.clone(),
+                        value: val.clone(),
+                        important: *important,
+                        order: rule.order,
+                        specificity: rule.selector.specificity,
+                    },
+                );
+            }
+        }
+    }
+    decls.into_iter().map(|(k, d)| (k, d.value)).collect()
+}
+
+struct WalkCtx<'a> {
+    sheet: &'a CssStylesheet,
+    vars: &'a HashMap<String, String>,
+    base_url: &'a str,
+    doc: &'a mut ParsedDocument,
+    seen_ids: HashSet<String>,
+    stack: Vec<(String, Vec<(String, String)>)>,
+    plain_lines: Vec<String>,
+    active_form_idx: Option<usize>,
+    list_depth: u8,
+    ordered_counters: Vec<Option<usize>>,
+}
+
+impl<'a> WalkCtx<'a> {
+    fn record_id_element(&mut self, tag: &str, attrs: &[(String, String)], node: &RawNode) {
+        if let Some(el_id) = attr_val(attrs, "id")
+            && !el_id.trim().is_empty()
+        {
+            let clean_id = el_id.trim().to_string();
+            let text = collapse_whitespace(&node.plain_text()).trim().to_string();
+            let attr_map: HashMap<String, String> = attrs.iter().cloned().collect();
+            if self.seen_ids.insert(clean_id.clone()) {
+                self.doc.element_order.push(clean_id.clone());
+            }
+            self.doc.elements_by_id.insert(
+                clean_id.to_ascii_lowercase(),
+                DomElementSnapshot {
+                    id: clean_id,
+                    tag_name: tag.to_ascii_uppercase(),
+                    inner_text: text.clone(),
+                    inner_html: text,
+                    attrs: attr_map,
+                },
+            );
+        }
+    }
+
+    fn is_block_tag(tag: &str) -> bool {
+        matches!(
+            tag,
+            "html"
+                | "body"
+                | "main"
+                | "header"
+                | "footer"
+                | "section"
+                | "article"
+                | "aside"
+                | "nav"
+                | "div"
+                | "p"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "ul"
+                | "ol"
+                | "li"
+                | "blockquote"
+                | "pre"
+                | "hr"
+                | "table"
+                | "form"
+                | "figure"
+                | "figcaption"
+                | "dl"
+                | "dt"
+                | "dd"
+                | "details"
+                | "summary"
+        )
+    }
+
+    fn walk_nodes(&mut self, nodes: &[RawNode], inherited: &InlineStyle, out: &mut Vec<DocBlock>) {
+        let mut inline_buf: Vec<InlineSpan> = Vec::new();
+        for node in nodes {
+            match node {
+                RawNode::Text(t) => {
+                    let collapsed = collapse_whitespace(t);
+                    if !collapsed.is_empty() {
+                        push_merged_span(&mut inline_buf, collapsed, inherited.clone());
+                    }
+                }
+                RawNode::Element {
+                    tag,
+                    attrs,
+                    children,
+                } => {
+                    if tag == "br" {
+                        push_merged_span(&mut inline_buf, "\n".to_string(), inherited.clone());
+                        continue;
+                    }
+                    let txt_len = node.plain_text().trim().len();
+                    if is_decorative_aria_hidden(tag, attrs, txt_len) {
+                        continue;
+                    }
+                    self.stack.push((tag.clone(), attrs.clone()));
+                    let css = compute_element_css(
+                        self.sheet,
+                        &self.stack,
+                        attr_val(attrs, "style"),
+                        self.vars,
+                    );
+                    if css_hides_element(tag, attrs, &css) {
+                        self.stack.pop();
+                        continue;
+                    }
+                    self.record_id_element(tag, attrs, node);
+
+                    let force_block = css
+                        .get("display")
+                        .is_some_and(|d| matches!(d.trim(), "block" | "flex" | "grid" | "table"));
+                    let is_inline_display = css
+                        .get("display")
+                        .is_some_and(|d| matches!(d.trim(), "inline" | "inline-block" | "inline-flex"));
+
+                    if tag == "img" {
+                        self.flush_paragraph(&mut inline_buf, None, out);
+                        if let Some(img_block) = self.build_image_block(attrs, &css, inherited.link_href.clone()) {
+                            out.push(img_block);
+                        }
+                        self.stack.pop();
+                        continue;
+                    }
+
+                    if tag == "input" || tag == "textarea" || tag == "select" {
+                        self.flush_paragraph(&mut inline_buf, None, out);
+                        if let Some(fc) = self.build_form_control(tag, attrs, children) {
+                            out.push(fc);
+                        }
+                        self.stack.pop();
+                        continue;
+                    }
+
+                    if tag == "button" {
+                        let btype = attr_val(attrs, "type").unwrap_or("submit").to_ascii_lowercase();
+                        if self.active_form_idx.is_some() && btype != "button" {
+                            self.flush_paragraph(&mut inline_buf, None, out);
+                            if let Some(fc) = self.build_form_control(tag, attrs, children) {
+                                out.push(fc);
+                            }
+                        } else {
+                            // Standalone or type="button" renders as a clean inline button pill
+                            let mut btn_style = self.apply_inline_css(inherited, tag, attrs, &css);
+                            let lbl = collapse_whitespace(&node.plain_text()).trim().to_string();
+                            if !lbl.is_empty() {
+                                btn_style.button_padding = true;
+                                btn_style.no_underline = true;
+                                if btn_style.bg_color.is_none() {
+                                    btn_style.bg_color = Some([45, 53, 66, 255]);
+                                }
+                                if btn_style.border_color.is_none() {
+                                    btn_style.border_color = Some([77, 89, 105, 255]);
+                                }
+                                push_merged_span(&mut inline_buf, lbl, btn_style);
+                            }
+                        }
+                        self.stack.pop();
+                        continue;
+                    }
+
+                    if (!Self::is_block_tag(tag) && !force_block) || (is_inline_display && !matches!(tag.as_str(), "div" | "section" | "nav" | "header" | "footer")) {
+                        let next_style = self.apply_inline_css(inherited, tag, attrs, &css);
+                        if tag == "a"
+                            && let Some(ref href) = next_style.link_href
+                        {
+                            let link_txt = collapse_whitespace(&node.plain_text()).trim().to_string();
+                            self.doc.links.push(DomLink {
+                                href: href.clone(),
+                                text: link_txt,
+                                id: attr_val(attrs, "id").unwrap_or("").to_string(),
+                            });
+                        }
+                        // Special case: <a> wrapping an <img>
+                        if tag == "a" && children.iter().any(|c| matches!(c, RawNode::Element { tag: t, .. } if t == "img")) {
+                            self.flush_paragraph(&mut inline_buf, None, out);
+                            self.walk_nodes(children, &next_style, out);
+                        } else {
+                            self.collect_inline_children(children, &next_style, &mut inline_buf);
+                        }
+                        self.stack.pop();
+                        continue;
+                    }
+
+                    // Block element: flush any accumulated inline text first
+                    self.flush_paragraph(&mut inline_buf, None, out);
+                    let id = attr_val(attrs, "id").map(|s| s.to_string());
+                    let next_style = self.apply_inline_css(inherited, tag, attrs, &css);
+
+                    match tag.as_str() {
+                        "hr" => out.push(DocBlock::HorizontalRule),
+                        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                            let level = tag[1..].parse::<u8>().unwrap_or(2);
+                            let mut h_style = next_style;
+                            h_style.bold = true;
+                            let mut spans = Vec::new();
+                            self.collect_inline_children(children, &h_style, &mut spans);
+                            trim_inline_spans(&mut spans);
+                            if !spans.is_empty() {
+                                let txt: String = spans.iter().map(|s| s.text.as_str()).collect();
+                                self.plain_lines.push(txt);
+                                out.push(DocBlock::Heading { level, spans, id });
+                            }
+                        }
+                        "p" => {
+                            let mut spans = Vec::new();
+                            self.collect_inline_children(children, &next_style, &mut spans);
+                            trim_inline_spans(&mut spans);
+                            if !spans.is_empty() {
+                                let txt: String = spans.iter().map(|s| s.text.as_str()).collect();
+                                self.plain_lines.push(txt);
+                                out.push(DocBlock::Paragraph { spans, id });
+                            }
+                        }
+                        "blockquote" => {
+                            let mut spans = Vec::new();
+                            self.collect_inline_children(children, &next_style, &mut spans);
+                            trim_inline_spans(&mut spans);
+                            if !spans.is_empty() {
+                                let txt: String = spans.iter().map(|s| s.text.as_str()).collect();
+                                self.plain_lines.push(txt);
+                                out.push(DocBlock::BlockQuote { spans });
+                            }
+                        }
+                        "pre" => {
+                            let mut spans = Vec::new();
+                            self.collect_pre_spans(children, &next_style, &mut spans);
+                            let code: String = spans.iter().map(|s| s.text.as_str()).collect();
+                            let code_trimmed = code.trim_matches('\n').to_string();
+                            if !code_trimmed.is_empty() {
+                                self.plain_lines.push(code_trimmed.clone());
+                                out.push(DocBlock::CodeBlock {
+                                    code: code_trimmed,
+                                    spans,
+                                    style: css_box_style(&css),
+                                });
+                            }
+                        }
+                        "ul" => {
+                            self.ordered_counters.push(None);
+                            self.list_depth = self.list_depth.saturating_add(1);
+                            let mut list_blocks = Vec::new();
+                            self.walk_nodes(children, &next_style, &mut list_blocks);
+                            self.list_depth = self.list_depth.saturating_sub(1);
+                            self.ordered_counters.pop();
+                            out.extend(list_blocks);
+                        }
+                        "ol" => {
+                            let start_n = attr_val(attrs, "start")
+                                .and_then(|s| s.parse::<usize>().ok())
+                                .unwrap_or(1);
+                            self.ordered_counters.push(Some(start_n));
+                            self.list_depth = self.list_depth.saturating_add(1);
+                            let mut list_blocks = Vec::new();
+                            self.walk_nodes(children, &next_style, &mut list_blocks);
+                            self.list_depth = self.list_depth.saturating_sub(1);
+                            self.ordered_counters.pop();
+                            out.extend(list_blocks);
+                        }
+                        "li" => {
+                            let ordered_num = match self.ordered_counters.last_mut() {
+                                Some(Some(n)) => {
+                                    let cur = *n;
+                                    *n += 1;
+                                    Some(cur)
+                                }
+                                _ => None,
+                            };
+                            let mut spans = Vec::new();
+                            self.collect_inline_children(children, &next_style, &mut spans);
+                            trim_inline_spans(&mut spans);
+                            if !spans.is_empty() {
+                                let txt: String = spans.iter().map(|s| s.text.as_str()).collect();
+                                self.plain_lines.push(txt);
+                                out.push(DocBlock::ListItem {
+                                    depth: self.list_depth.saturating_sub(1),
+                                    ordered_num,
+                                    spans,
+                                });
+                            }
+                        }
+                        "table" => {
+                            if let Some(tbl) = self.build_table_block(children, &next_style) {
+                                out.push(tbl);
+                            }
+                        }
+                        "form" => {
+                            let action_raw = attr_val(attrs, "action").unwrap_or("");
+                            let action = if action_raw.trim().is_empty() {
+                                self.base_url.to_string()
+                            } else {
+                                resolve_relative_url(self.base_url, action_raw)
+                            };
+                            let method = attr_val(attrs, "method")
+                                .unwrap_or("GET")
+                                .trim()
+                                .to_ascii_uppercase();
+                            self.doc.forms.push(DomForm {
+                                id: attr_val(attrs, "id").unwrap_or("").to_string(),
+                                name: attr_val(attrs, "name").unwrap_or("").to_string(),
+                                action,
+                                method,
+                                fields: Vec::new(),
+                            });
+                            let prev_form = self.active_form_idx;
+                            self.active_form_idx = Some(self.doc.forms.len() - 1);
+                            self.walk_nodes(children, &next_style, out);
+                            self.active_form_idx = prev_form;
+                        }
+                        _ => {
+                            // Container / Grid / Flex Bar / NavBar layout logic
+                            let bstyle = css_box_style(&css);
+                            let disp = css
+                                .get("display")
+                                .map(|s| s.trim().to_ascii_lowercase())
+                                .unwrap_or_default();
+                            let gap = css
+                                .get("gap")
+                                .or_else(|| css.get("column-gap"))
+                                .and_then(|v| v.split_whitespace().next())
+                                .and_then(parse_css_length_px)
+                                .unwrap_or(14.0)
+                                .clamp(4.0, 40.0);
+
+                            // 1. CSS Grid with 2+ columns
+                            let grid_weights = if disp == "grid" {
+                                css.get("grid-template-columns")
+                                    .map(|v| parse_grid_weights(v))
+                                    .unwrap_or_default()
+                            } else {
+                                Vec::new()
+                            };
+                            if grid_weights.len() >= 2 {
+                                let visible_kids: Vec<&RawNode> =
+                                    self.filter_visible_element_children(children);
+                                if visible_kids.len() >= 2 {
+                                    let ncols = grid_weights.len().min(visible_kids.len());
+                                    let mut cols: Vec<Vec<DocBlock>> = vec![Vec::new(); ncols];
+                                    for (ci, child_node) in visible_kids.into_iter().enumerate() {
+                                        let slot = ci % ncols;
+                                        let mut cb = Vec::new();
+                                        self.walk_nodes(
+                                            std::slice::from_ref(child_node),
+                                            &next_style,
+                                            &mut cb,
+                                        );
+                                        cols[slot].extend(cb);
+                                    }
+                                    out.push(DocBlock::Columns {
+                                        id,
+                                        col_weights: grid_weights[..ncols].to_vec(),
+                                        gap,
+                                        style: bstyle,
+                                        columns: cols,
+                                    });
+                                    self.stack.pop();
+                                    continue;
+                                }
+                            }
+
+                            // 2. Horizontal <nav> or compact flex row of links/buttons/logo
+                            let is_row_flex = disp == "flex"
+                                && !css
+                                    .get("flex-direction")
+                                    .is_some_and(|d| d.trim().eq_ignore_ascii_case("column"));
+                            let looks_like_nav = (tag == "nav" || is_row_flex)
+                                && self.children_are_compact_nav(children);
+                            if looks_like_nav {
+                                let mut nav_items = Vec::new();
+                                self.collect_nav_items(children, &next_style, &mut nav_items);
+                                if !nav_items.is_empty() {
+                                    out.push(DocBlock::NavBar {
+                                        id,
+                                        items: nav_items,
+                                        style: bstyle,
+                                    });
+                                    self.stack.pop();
+                                    continue;
+                                }
+                            }
+
+                            // 3. Header / multi-pane horizontal flex bar (2–4 direct element kids)
+                            if is_row_flex && !matches!(tag.as_str(), "body" | "main" | "html") {
+                                let visible_kids = self.filter_visible_element_children(children);
+                                if (2..=4).contains(&visible_kids.len()) {
+                                    let mut cols = Vec::with_capacity(visible_kids.len());
+                                    for k in &visible_kids {
+                                        let mut cb = Vec::new();
+                                        self.walk_nodes(std::slice::from_ref(k), &next_style, &mut cb);
+                                        cols.push(cb);
+                                    }
+                                    if cols.iter().all(|c| !c.is_empty()) {
+                                        let weights = vec![1.0; cols.len()];
+                                        out.push(DocBlock::Columns {
+                                            id,
+                                            col_weights: weights,
+                                            gap,
+                                            style: bstyle,
+                                            columns: cols,
+                                        });
+                                        self.stack.pop();
+                                        continue;
+                                    }
+                                }
+                            }
+
+                            // 4. Normal block container (wrap in Container only if visually styled)
+                            let mut inner_blocks = Vec::new();
+                            self.walk_nodes(children, &next_style, &mut inner_blocks);
+                            if !inner_blocks.is_empty() {
+                                if bstyle.is_visual() && !matches!(tag.as_str(), "html" | "body") {
+                                    out.push(DocBlock::Container {
+                                        id,
+                                        style: bstyle,
+                                        children: inner_blocks,
+                                    });
+                                } else {
+                                    out.extend(inner_blocks);
+                                }
+                            }
+                        }
+                    }
+
+                    self.stack.pop();
+                }
+            }
+        }
+        self.flush_paragraph(&mut inline_buf, None, out);
+    }
+
+    fn filter_visible_element_children<'b>(&mut self, children: &'b [RawNode]) -> Vec<&'b RawNode> {
+        let mut vis = Vec::new();
+        for ch in children {
+            if let RawNode::Element { tag, attrs, .. } = ch {
+                self.stack.push((tag.clone(), attrs.clone()));
+                let css = compute_element_css(
+                    self.sheet,
+                    &self.stack,
+                    attr_val(attrs, "style"),
+                    self.vars,
+                );
+                let hidden = css_hides_element(tag, attrs, &css)
+                    || is_decorative_aria_hidden(tag, attrs, ch.plain_text().trim().len());
+                self.stack.pop();
+                if !hidden {
+                    vis.push(ch);
+                }
+            }
+        }
+        vis
+    }
+
+    fn children_are_compact_nav(&self, children: &[RawNode]) -> bool {
+        let mut has_element = false;
+        for ch in children {
+            match ch {
+                RawNode::Element { tag, attrs, .. } => {
+                    if matches!(tag.as_str(), "p" | "h1" | "h2" | "h3" | "table" | "pre" | "section" | "article" | "ul" | "ol" | "div")
+                        && !attr_val(attrs, "class").is_some_and(|c| c.contains("dots") || c.contains("badge"))
+                    {
+                        return false;
+                    }
+                    has_element = true;
+                }
+                RawNode::Text(t) if !t.trim().is_empty() => return false,
+                _ => {}
+            }
+        }
+        has_element
+    }
+
+    fn collect_nav_items(
+        &mut self,
+        nodes: &[RawNode],
+        inherited: &InlineStyle,
+        out: &mut Vec<NavItem>,
+    ) {
+        for n in nodes {
+            let RawNode::Element {
+                tag,
+                attrs,
+                children,
+            } = n
+            else {
+                continue;
+            };
+            if is_decorative_aria_hidden(tag, attrs, n.plain_text().trim().len()) {
+                continue;
+            }
+            self.stack.push((tag.clone(), attrs.clone()));
+            let css = compute_element_css(
+                self.sheet,
+                &self.stack,
+                attr_val(attrs, "style"),
+                self.vars,
+            );
+            if css_hides_element(tag, attrs, &css) {
+                self.stack.pop();
+                continue;
+            }
+            let st = self.apply_inline_css(inherited, tag, attrs, &css);
+            if tag == "img" {
+                let (src, alt, w, h) = self.extract_img_meta(attrs, &css);
+                if !src.is_empty() {
+                    self.doc.images.push(DomImage {
+                        src: src.clone(),
+                        alt: alt.clone(),
+                        id: attr_val(attrs, "id").unwrap_or("").to_string(),
+                        width: w,
+                        height: h,
+                    });
+                    out.push(NavItem::Image {
+                        src,
+                        alt,
+                        link_href: st.link_href.clone(),
+                        width_hint: w,
+                        height_hint: h,
+                    });
+                }
+            } else if tag == "a" {
+                if let Some(ref href) = st.link_href {
+                    self.doc.links.push(DomLink {
+                        href: href.clone(),
+                        text: collapse_whitespace(&n.plain_text()).trim().to_string(),
+                        id: attr_val(attrs, "id").unwrap_or("").to_string(),
+                    });
+                }
+                if children.iter().any(|c| matches!(c, RawNode::Element { tag: t, .. } if t == "img")) {
+                    self.collect_nav_items(children, &st, out);
+                } else {
+                    let lbl = collapse_whitespace(&n.plain_text()).trim().to_string();
+                    if !lbl.is_empty() {
+                        out.push(NavItem::Span(InlineSpan {
+                            text: lbl,
+                            style: st,
+                        }));
+                    }
+                }
+            } else if tag == "button" {
+                let lbl = collapse_whitespace(&n.plain_text()).trim().to_string();
+                if !lbl.is_empty() {
+                    let mut bs = st;
+                    bs.button_padding = true;
+                    bs.no_underline = true;
+                    if bs.bg_color.is_none() {
+                        bs.bg_color = Some([45, 53, 66, 255]);
+                    }
+                    if bs.border_color.is_none() {
+                        bs.border_color = Some([77, 89, 105, 255]);
+                    }
+                    out.push(NavItem::Span(InlineSpan {
+                        text: lbl,
+                        style: bs,
+                    }));
+                }
+            } else {
+                let lbl = collapse_whitespace(&n.plain_text()).trim().to_string();
+                if !lbl.is_empty() {
+                    out.push(NavItem::Span(InlineSpan {
+                        text: lbl,
+                        style: st,
+                    }));
+                }
+            }
+            self.stack.pop();
+        }
+    }
+
+    fn flush_paragraph(
+        &mut self,
+        buf: &mut Vec<InlineSpan>,
+        id: Option<String>,
+        out: &mut Vec<DocBlock>,
+    ) {
+        trim_inline_spans(buf);
+        if buf.is_empty() {
+            return;
+        }
+        let line_txt: String = buf.iter().map(|s| s.text.as_str()).collect();
+        if !line_txt.trim().is_empty() {
+            self.plain_lines.push(line_txt.trim().to_string());
+        }
+        out.push(DocBlock::Paragraph {
+            spans: std::mem::take(buf),
+            id,
+        });
+    }
+
+    fn apply_inline_css(
+        &self,
+        inherited: &InlineStyle,
+        tag: &str,
+        attrs: &[(String, String)],
+        css: &HashMap<String, String>,
+    ) -> InlineStyle {
+        let mut st = inherited.clone();
+        match tag {
+            "b" | "strong" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "th" => st.bold = true,
+            "i" | "em" => st.italic = true,
+            "u" | "ins" => st.underline = true,
+            "s" | "strike" | "del" => st.strikethrough = true,
+            "code" | "kbd" | "samp" | "tt" => st.code = true,
+            "small" | "sub" | "sup" => st.small = true,
+            "a" => {
+                if let Some(raw_href) = attr_val(attrs, "href")
+                    && !raw_href.trim().is_empty()
+                {
+                    st.link_href = Some(resolve_relative_url(self.base_url, raw_href));
+                }
+            }
+            _ => {}
+        }
+        if css_is_bold(css) {
+            st.bold = true;
+        }
+        if css.get("font-style").is_some_and(|v| v.contains("italic")) {
+            st.italic = true;
+        }
+        if let Some(td) = css.get("text-decoration") {
+            let tdl = td.to_ascii_lowercase();
+            if tdl.contains("none") {
+                st.no_underline = true;
+                st.underline = false;
+            } else if tdl.contains("underline") {
+                st.underline = true;
+            }
+            if tdl.contains("line-through") {
+                st.strikethrough = true;
+            }
+        }
+        if let Some(c) = css.get("color").and_then(|v| parse_css_color(v)) {
+            st.color = Some(c);
+        }
+        let is_btn_like = tag == "button"
+            || attr_val(attrs, "class")
+                .is_some_and(|c| c.split_whitespace().any(|tok| matches!(tok, "btn" | "brand-tag" | "pill" | "badge")));
+        if is_btn_like || (tag == "a" && (css.contains_key("background") || css.contains_key("background-color"))) {
+            if let Some(bg) = css
+                .get("background-color")
+                .and_then(|v| parse_css_color(v))
+                .or_else(|| css.get("background").and_then(|v| parse_css_color(v)))
+            {
+                st.bg_color = Some(bg);
+                st.button_padding = true;
+                st.no_underline = true;
+            }
+            if let Some(bc) = css
+                .get("border-color")
+                .and_then(|v| parse_css_color(v))
+                .or_else(|| css.get("border").and_then(|v| parse_css_color(v)))
+            {
+                st.border_color = Some(bc);
+                st.button_padding = true;
+            }
+        }
+        st
+    }
+
+    fn collect_inline_children(
+        &mut self,
+        nodes: &[RawNode],
+        inherited: &InlineStyle,
+        out: &mut Vec<InlineSpan>,
+    ) {
+        for n in nodes {
+            match n {
+                RawNode::Text(t) => {
+                    let c = collapse_whitespace(t);
+                    if !c.is_empty() {
+                        push_merged_span(out, c, inherited.clone());
+                    }
+                }
+                RawNode::Element {
+                    tag,
+                    attrs,
+                    children,
+                } => {
+                    if tag == "br" {
+                        push_merged_span(out, "\n".to_string(), inherited.clone());
+                        continue;
+                    }
+                    if is_decorative_aria_hidden(tag, attrs, n.plain_text().trim().len()) {
+                        continue;
+                    }
+                    self.stack.push((tag.clone(), attrs.clone()));
+                    let css = compute_element_css(
+                        self.sheet,
+                        &self.stack,
+                        attr_val(attrs, "style"),
+                        self.vars,
+                    );
+                    if css_hides_element(tag, attrs, &css) {
+                        self.stack.pop();
+                        continue;
+                    }
+                    self.record_id_element(tag, attrs, n);
+                    let st = self.apply_inline_css(inherited, tag, attrs, &css);
+                    if tag == "a"
+                        && let Some(ref href) = st.link_href
+                    {
+                        self.doc.links.push(DomLink {
+                            href: href.clone(),
+                            text: collapse_whitespace(&n.plain_text()).trim().to_string(),
+                            id: attr_val(attrs, "id").unwrap_or("").to_string(),
+                        });
+                    }
+                    if tag == "img" {
+                        let (src, alt, w, h) = self.extract_img_meta(attrs, &css);
+                        if !src.is_empty() {
+                            self.doc.images.push(DomImage {
+                                src,
+                                alt: alt.clone(),
+                                id: attr_val(attrs, "id").unwrap_or("").to_string(),
+                                width: w,
+                                height: h,
+                            });
+                            if !alt.is_empty() {
+                                push_merged_span(out, format!("[{alt}]"), st);
+                            }
+                        }
+                    } else {
+                        self.collect_inline_children(children, &st, out);
+                    }
+                    self.stack.pop();
+                }
+            }
+        }
+    }
+
+    fn collect_pre_spans(
+        &mut self,
+        nodes: &[RawNode],
+        inherited: &InlineStyle,
+        out: &mut Vec<InlineSpan>,
+    ) {
+        for n in nodes {
+            match n {
+                RawNode::Text(t) => {
+                    if !t.is_empty() {
+                        let mut st = inherited.clone();
+                        st.code = true;
+                        out.push(InlineSpan {
+                            text: t.clone(),
+                            style: st,
+                        });
+                    }
+                }
+                RawNode::Element {
+                    tag,
+                    attrs,
+                    children,
+                } => {
+                    if tag == "br" {
+                        out.push(InlineSpan {
+                            text: "\n".to_string(),
+                            style: inherited.clone(),
+                        });
+                        continue;
+                    }
+                    self.stack.push((tag.clone(), attrs.clone()));
+                    let css = compute_element_css(
+                        self.sheet,
+                        &self.stack,
+                        attr_val(attrs, "style"),
+                        self.vars,
+                    );
+                    if !css_hides_element(tag, attrs, &css) {
+                        let st = self.apply_inline_css(inherited, tag, attrs, &css);
+                        self.collect_pre_spans(children, &st, out);
+                    }
+                    self.stack.pop();
+                }
+            }
+        }
+    }
+
+    fn extract_img_meta(
+        &self,
+        attrs: &[(String, String)],
+        css: &HashMap<String, String>,
+    ) -> (String, String, Option<u32>, Option<u32>) {
+        let mut raw_src = attr_val(attrs, "src")
+            .or_else(|| attr_val(attrs, "data-src"))
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if raw_src.is_empty()
+            && let Some(srcset) = attr_val(attrs, "srcset")
+            && let Some(first) = srcset.split(',').next()
+        {
+            raw_src = first.split_whitespace().next().unwrap_or("").to_string();
+        }
+        let resolved_src = if raw_src.is_empty() {
+            String::new()
+        } else {
+            resolve_relative_url(self.base_url, &raw_src)
+        };
+        let alt = attr_val(attrs, "alt").unwrap_or("").trim().to_string();
+        let width = attr_val(attrs, "width")
+            .and_then(parse_px_dim)
+            .or_else(|| css.get("width").and_then(|v| parse_css_length_px(v)).filter(|&v| v > 0.0).map(|v| v as u32));
+        let height = attr_val(attrs, "height")
+            .and_then(parse_px_dim)
+            .or_else(|| css.get("height").and_then(|v| parse_css_length_px(v)).filter(|&v| v > 0.0).map(|v| v as u32))
+            .or_else(|| css.get("max-height").and_then(|v| parse_css_length_px(v)).filter(|&v| v > 0.0).map(|v| v as u32));
+        (resolved_src, alt, width, height)
+    }
+
+    fn build_image_block(
+        &mut self,
+        attrs: &[(String, String)],
+        css: &HashMap<String, String>,
+        link_href: Option<String>,
+    ) -> Option<DocBlock> {
+        let (src, alt, width, height) = self.extract_img_meta(attrs, css);
+        if src.is_empty() {
+            return None;
+        }
+        self.doc.images.push(DomImage {
+            src: src.clone(),
+            alt: alt.clone(),
+            id: attr_val(attrs, "id").unwrap_or("").to_string(),
+            width,
+            height,
+        });
+        Some(DocBlock::Image {
+            src,
+            alt,
+            link_href: link_href.filter(|h| !h.is_empty()),
+            width_hint: width,
+            height_hint: height,
+        })
+    }
+
+    fn build_table_block(
+        &mut self,
+        nodes: &[RawNode],
+        inherited: &InlineStyle,
+    ) -> Option<DocBlock> {
+        let mut headers: Vec<Vec<InlineSpan>> = Vec::new();
+        let mut rows: Vec<Vec<Vec<InlineSpan>>> = Vec::new();
+        let mut tr_nodes: Vec<&[RawNode]> = Vec::new();
+        collect_table_rows(nodes, &mut tr_nodes);
+        for tr_kids in tr_nodes {
+            let mut is_hdr_row = false;
+            let mut row_cells: Vec<Vec<InlineSpan>> = Vec::new();
+            for cell in tr_kids {
+                if let RawNode::Element {
+                    tag,
+                    attrs,
+                    children,
+                } = cell
+                    && (tag == "th" || tag == "td")
+                {
+                    if tag == "th" {
+                        is_hdr_row = true;
+                    }
+                    let mut cst = inherited.clone();
+                    if tag == "th" {
+                        cst.bold = true;
+                    }
+                    self.stack.push((tag.clone(), attrs.clone()));
+                    let mut spans = Vec::new();
+                    self.collect_inline_children(children, &cst, &mut spans);
+                    trim_inline_spans(&mut spans);
+                    self.stack.pop();
+                    row_cells.push(spans);
+                }
+            }
+            if !row_cells.is_empty() {
+                if is_hdr_row && headers.is_empty() {
+                    headers = row_cells;
+                } else {
+                    rows.push(row_cells);
+                }
+            }
+        }
+        if headers.is_empty() && rows.is_empty() {
+            None
+        } else {
+            Some(DocBlock::Table { headers, rows })
+        }
+    }
+
+    fn build_form_control(
+        &mut self,
+        tag: &str,
+        attrs: &[(String, String)],
+        children: &[RawNode],
+    ) -> Option<DocBlock> {
+        let fidx = if let Some(idx) = self.active_form_idx {
+            idx
+        } else {
+            self.doc.forms.push(DomForm {
+                id: String::new(),
+                name: String::new(),
+                action: self.base_url.to_string(),
+                method: "GET".to_string(),
+                fields: Vec::new(),
+            });
+            let idx = self.doc.forms.len() - 1;
+            self.active_form_idx = Some(idx);
+            idx
+        };
+
+        let fname = attr_val(attrs, "name")
+            .or_else(|| attr_val(attrs, "id"))
+            .unwrap_or("")
+            .to_string();
+        let fid = attr_val(attrs, "id").unwrap_or("").to_string();
+        let val = attr_val(attrs, "value").unwrap_or("").to_string();
+
+        let (kind, field_val, checked, hidden) = match tag {
+            "textarea" => {
+                let rows = attr_val(attrs, "rows")
+                    .and_then(|r| r.parse::<usize>().ok())
+                    .unwrap_or(3)
+                    .clamp(2, 12);
+                let mut text = String::new();
+                for c in children {
+                    text.push_str(&c.plain_text());
+                }
+                (FormFieldKind::TextArea { rows }, text, false, false)
+            }
+            "select" => {
+                let mut options = Vec::new();
+                let mut sel_val = None;
+                for c in children {
+                    if let RawNode::Element {
+                        tag: ct,
+                        attrs: cattrs,
+                        children: ckids,
+                    } = c
+                        && ct == "option"
+                    {
+                        let mut lbl = String::new();
+                        for ck in ckids {
+                            lbl.push_str(&ck.plain_text());
+                        }
+                        let lbl = collapse_whitespace(&lbl).trim().to_string();
+                        let oval = attr_val(cattrs, "value")
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| lbl.clone());
+                        if cattrs.iter().any(|(k, _)| k == "selected") {
+                            sel_val = Some(oval.clone());
+                        }
+                        options.push((oval, if lbl.is_empty() { "(empty)".to_string() } else { lbl }));
+                    }
+                }
+                let init = sel_val
+                    .or_else(|| options.first().map(|(v, _)| v.clone()))
+                    .unwrap_or_default();
+                (FormFieldKind::Select { options }, init, false, false)
+            }
+            "button" => {
+                let mut lbl = String::new();
+                for c in children {
+                    lbl.push_str(&c.plain_text());
+                }
+                let lbl = collapse_whitespace(&lbl).trim().to_string();
+                let label = if lbl.is_empty() { "Submit".to_string() } else { lbl };
+                let btype = attr_val(attrs, "type").unwrap_or("submit").to_ascii_lowercase();
+                let k = if btype == "reset" {
+                    FormFieldKind::ResetButton { label }
+                } else {
+                    FormFieldKind::SubmitButton { label }
+                };
+                (k, val, false, false)
+            }
+            _ => {
+                // <input>
+                let itype = attr_val(attrs, "type")
+                    .unwrap_or("text")
+                    .trim()
+                    .to_ascii_lowercase();
+                let placeholder = attr_val(attrs, "placeholder").unwrap_or("").to_string();
+                let chk = attrs.iter().any(|(k, _)| k == "checked");
+                match itype.as_str() {
+                    "hidden" => (
+                        FormFieldKind::TextInput {
+                            password: false,
+                            placeholder: String::new(),
+                        },
+                        val,
+                        false,
+                        true,
+                    ),
+                    "password" => (
+                        FormFieldKind::TextInput {
+                            password: true,
+                            placeholder,
+                        },
+                        val,
+                        false,
+                        false,
+                    ),
+                    "checkbox" | "radio" => (FormFieldKind::Checkbox, val, chk, false),
+                    "submit" | "image" => (
+                        FormFieldKind::SubmitButton {
+                            label: if val.is_empty() { "Submit".to_string() } else { val.clone() },
+                        },
+                        val,
+                        false,
+                        false,
+                    ),
+                    "reset" => (
+                        FormFieldKind::ResetButton {
+                            label: if val.is_empty() { "Reset".to_string() } else { val.clone() },
+                        },
+                        val,
+                        false,
+                        false,
+                    ),
+                    "button" => (
+                        FormFieldKind::SubmitButton {
+                            label: if val.is_empty() { "Button".to_string() } else { val.clone() },
+                        },
+                        val,
+                        false,
+                        false,
+                    ),
+                    _ => (
+                        FormFieldKind::TextInput {
+                            password: false,
+                            placeholder,
+                        },
+                        val,
+                        false,
+                        false,
+                    ),
+                }
+            }
+        };
+
+        self.doc.forms[fidx].fields.push(DomFormField {
+            name: fname,
+            id: fid,
+            kind,
+            value: field_val.clone(),
+            default_value: field_val,
+            checked,
+            default_checked: checked,
+            hidden,
+        });
+        if hidden {
+            None
+        } else {
+            Some(DocBlock::FormControl {
+                form_idx: fidx,
+                field_idx: self.doc.forms[fidx].fields.len() - 1,
+            })
+        }
+    }
+}
+
+fn collect_table_rows<'a>(nodes: &'a [RawNode], out: &mut Vec<&'a [RawNode]>) {
+    for n in nodes {
+        if let RawNode::Element { tag, children, .. } = n {
+            if tag == "tr" {
+                out.push(children.as_slice());
+            } else if matches!(tag.as_str(), "thead" | "tbody" | "tfoot") {
+                collect_table_rows(children, out);
+            }
+        }
+    }
 }
 
 pub fn parse_html_document(html: &str, page_url: &str) -> ParsedDocument {
+    parse_html_document_with_css(html, page_url, "")
+}
+
+pub fn parse_html_document_with_css(
+    html: &str,
+    page_url: &str,
+    external_css: &str,
+) -> ParsedDocument {
     let tokens = tokenize_html(html);
     let mut base_url = page_url.to_string();
     for tok in &tokens {
@@ -1564,15 +4075,82 @@ pub fn parse_html_document(html: &str, page_url: &str) -> ParsedDocument {
         .and_then(|u| u.host_str().map(|s| s.to_string()))
         .unwrap_or_default();
 
+    let (dom_roots, title, inline_css) = build_raw_dom(tokens);
+    let html_attrs = find_element_attrs(&dom_roots, "html").unwrap_or(&[]).to_vec();
+    let body_attrs = find_element_attrs(&dom_roots, "body").unwrap_or(&[]).to_vec();
+    let prefers_dark = attr_val(&html_attrs, "data-theme")
+        .or_else(|| attr_val(&body_attrs, "data-theme"))
+        .is_some_and(|t| t.eq_ignore_ascii_case("dark"));
+
+    let mut combined_css = String::with_capacity(external_css.len() + inline_css.len() + 1);
+    combined_css.push_str(external_css);
+    combined_css.push('\n');
+    combined_css.push_str(&inline_css);
+    let sheet = parse_css_stylesheet(&combined_css, CSS_VIEWPORT_WIDTH, prefers_dark);
+    let vars = collect_css_vars(&sheet, &html_attrs, &body_attrs);
+
+    // Resolve page-level background, text, and link colors
+    let mut page_style = PageVisualStyle::default();
+    let html_stack = vec![("html".to_string(), html_attrs.clone())];
+    let body_stack = vec![
+        ("html".to_string(), html_attrs.clone()),
+        ("body".to_string(), body_attrs.clone()),
+    ];
+    let html_css = compute_element_css(&sheet, &html_stack, attr_val(&html_attrs, "style"), &vars);
+    let body_css = compute_element_css(&sheet, &body_stack, attr_val(&body_attrs, "style"), &vars);
+    if let Some(bg) = body_css
+        .get("background-color")
+        .and_then(|v| parse_css_color(v))
+        .or_else(|| body_css.get("background").and_then(|v| parse_css_color(v)))
+        .or_else(|| html_css.get("background-color").and_then(|v| parse_css_color(v)))
+        .or_else(|| html_css.get("background").and_then(|v| parse_css_color(v)))
+    {
+        page_style.bg_color = bg;
+        page_style.explicit_bg = true;
+    }
+    if let Some(tc) = body_css
+        .get("color")
+        .and_then(|v| parse_css_color(v))
+        .or_else(|| html_css.get("color").and_then(|v| parse_css_color(v)))
+    {
+        page_style.text_color = tc;
+    } else if page_style.explicit_bg {
+        let lum = (page_style.bg_color[0] as u32 * 299
+            + page_style.bg_color[1] as u32 * 587
+            + page_style.bg_color[2] as u32 * 114)
+            / 1000;
+        if lum < 120 {
+            page_style.text_color = [237, 240, 244, 255];
+        }
+    }
+    let a_stack = vec![
+        ("html".to_string(), html_attrs),
+        ("body".to_string(), body_attrs),
+        ("a".to_string(), Vec::new()),
+    ];
+    let a_css = compute_element_css(&sheet, &a_stack, None, &vars);
+    if let Some(lc) = a_css.get("color").and_then(|v| parse_css_color(v)) {
+        page_style.link_color = lc;
+    } else if page_style.explicit_bg {
+        let lum = (page_style.bg_color[0] as u32 * 299
+            + page_style.bg_color[1] as u32 * 587
+            + page_style.bg_color[2] as u32 * 114)
+            / 1000;
+        if lum < 120 {
+            page_style.link_color = [124, 181, 236, 255];
+        }
+    }
+
     let mut doc = ParsedDocument {
         url: page_url.to_string(),
         base_url: base_url.clone(),
-        title: String::new(),
+        title,
         domain,
         cookie: String::new(),
         raw_html: html.to_string(),
         body_inner_html: extract_body_inner_html(html),
         body_inner_text: String::new(),
+        page_style,
         blocks: Vec::new(),
         links: Vec::new(),
         images: Vec::new(),
@@ -1581,1060 +4159,26 @@ pub fn parse_html_document(html: &str, page_url: &str) -> ParsedDocument {
         elements_by_id: HashMap::new(),
     };
 
-    let mut skip_depth: usize = 0;
-    let mut in_title = false;
-    let mut in_pre = 0usize;
-    let mut pre_buf = String::new();
-    let mut heading_level: Option<u8> = None;
-    let mut blockquote_depth = 0usize;
-    let mut list_stack: Vec<ListFrame> = Vec::new();
-    let mut current_li_num: Option<usize> = None;
-    let mut in_li = false;
-
-    let mut bold_depth = 0usize;
-    let mut italic_depth = 0usize;
-    let mut underline_depth = 0usize;
-    let mut strike_depth = 0usize;
-    let mut code_depth = 0usize;
-    let mut small_depth = 0usize;
-    let mut link_stack: Vec<(String, String, String)> = Vec::new(); // (href, id, accumulated_text)
-
-    let mut cur_spans: Vec<InlineSpan> = Vec::new();
-    let mut cur_block_id: Option<String> = None;
-    let mut plain_text_lines: Vec<String> = Vec::new();
-
-    let mut active_form_idx: Option<usize> = None;
-    let mut select_builder: Option<SelectBuilder> = None;
-    let mut textarea_target: Option<(usize, usize)> = None;
-    let mut button_builder: Option<ButtonBuilder> = None;
-    let mut table_builder: Option<TableBuilder> = None;
-    let mut open_ids: Vec<OpenIdTracker> = Vec::new();
-    let mut seen_ids: HashSet<String> = HashSet::new();
-
-    let ensure_form = |forms: &mut Vec<DomForm>, active: &mut Option<usize>, base: &str| -> usize {
-        if let Some(idx) = *active {
-            idx
-        } else {
-            forms.push(DomForm {
-                id: String::new(),
-                name: String::new(),
-                action: base.to_string(),
-                method: "GET".to_string(),
-                fields: Vec::new(),
-            });
-            let idx = forms.len() - 1;
-            *active = Some(idx);
-            idx
-        }
+    let mut blocks = Vec::new();
+    let plain_lines = {
+        let mut walker = WalkCtx {
+            sheet: &sheet,
+            vars: &vars,
+            base_url: &base_url,
+            doc: &mut doc,
+            seen_ids: HashSet::new(),
+            stack: Vec::new(),
+            plain_lines: Vec::new(),
+            active_form_idx: None,
+            list_depth: 0,
+            ordered_counters: Vec::new(),
+        };
+        walker.walk_nodes(&dom_roots, &InlineStyle::default(), &mut blocks);
+        walker.plain_lines
     };
-
-    let flush_inline_block = |spans: &mut Vec<InlineSpan>,
-                              block_id: &mut Option<String>,
-                              heading: Option<u8>,
-                              in_bq: usize,
-                              in_li_flag: &mut bool,
-                              li_num: &mut Option<usize>,
-                              list_len: usize,
-                              blocks: &mut Vec<DocBlock>,
-                              plain_lines: &mut Vec<String>| {
-        trim_inline_spans(spans);
-        if spans.is_empty() {
-            *block_id = None;
-            return;
-        }
-        let line_txt: String = spans.iter().map(|s| s.text.as_str()).collect();
-        if !line_txt.trim().is_empty() {
-            plain_lines.push(line_txt.trim().to_string());
-        }
-        let taken = std::mem::take(spans);
-        let bid = block_id.take();
-        if let Some(lvl) = heading {
-            blocks.push(DocBlock::Heading {
-                level: lvl,
-                spans: taken,
-                id: bid,
-            });
-        } else if *in_li_flag {
-            blocks.push(DocBlock::ListItem {
-                depth: list_len.saturating_sub(1) as u8,
-                ordered_num: li_num.take(),
-                spans: taken,
-            });
-            *in_li_flag = false;
-        } else if in_bq > 0 {
-            blocks.push(DocBlock::BlockQuote { spans: taken });
-        } else {
-            blocks.push(DocBlock::Paragraph {
-                spans: taken,
-                id: bid,
-            });
-        }
-    };
-
-    for tok in tokens {
-        match tok {
-            HtmlToken::StartTag {
-                name,
-                attrs,
-                self_closing,
-            } => {
-                if skip_depth > 0 {
-                    if !self_closing {
-                        skip_depth += 1;
-                    }
-                    continue;
-                }
-
-                if matches!(
-                    name.as_str(),
-                    "head" | "script" | "style" | "noscript" | "svg" | "template"
-                ) {
-                    if name == "head" {
-                        // Do not increment skip_depth for <head> so we still extract <title>!
-                    } else {
-                        if !self_closing {
-                            skip_depth = 1;
-                        }
-                        continue;
-                    }
-                }
-
-                // Track elements with id="..."
-                if let Some(el_id) = attr_val(&attrs, "id")
-                    && !el_id.trim().is_empty()
-                {
-                    let clean_id = el_id.trim().to_string();
-                    let attr_map: HashMap<String, String> = attrs.iter().cloned().collect();
-                    if self_closing {
-                        if seen_ids.insert(clean_id.clone()) {
-                            doc.element_order.push(clean_id.clone());
-                        }
-                        doc.elements_by_id.insert(
-                            clean_id.to_ascii_lowercase(),
-                            DomElementSnapshot {
-                                id: clean_id,
-                                tag_name: name.to_ascii_uppercase(),
-                                inner_text: attr_val(&attrs, "value")
-                                    .or_else(|| attr_val(&attrs, "alt"))
-                                    .unwrap_or("")
-                                    .to_string(),
-                                inner_html: String::new(),
-                                attrs: attr_map,
-                            },
-                        );
-                    } else {
-                        open_ids.push(OpenIdTracker {
-                            id: clean_id,
-                            tag_name: name.to_ascii_uppercase(),
-                            attrs: attr_map,
-                            text_buf: String::new(),
-                        });
-                    }
-                }
-
-                match name.as_str() {
-                    "title" => {
-                        if !self_closing {
-                            in_title = true;
-                        }
-                    }
-                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        cur_block_id = attr_val(&attrs, "id").map(|s| s.to_string());
-                        heading_level = name[1..].parse::<u8>().ok();
-                    }
-                    "p" | "div" | "section" | "article" | "header" | "footer" | "main" | "nav"
-                    | "aside" | "dt" | "dd" | "figcaption" => {
-                        if table_builder.is_none() {
-                            flush_inline_block(
-                                &mut cur_spans,
-                                &mut cur_block_id,
-                                heading_level,
-                                blockquote_depth,
-                                &mut in_li,
-                                &mut current_li_num,
-                                list_stack.len(),
-                                &mut doc.blocks,
-                                &mut plain_text_lines,
-                            );
-                            if cur_block_id.is_none() {
-                                cur_block_id = attr_val(&attrs, "id").map(|s| s.to_string());
-                            }
-                        }
-                    }
-                    "blockquote" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        if !self_closing {
-                            blockquote_depth += 1;
-                        }
-                    }
-                    "pre" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        if !self_closing {
-                            in_pre += 1;
-                            pre_buf.clear();
-                        }
-                    }
-                    "hr" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        doc.blocks.push(DocBlock::HorizontalRule);
-                    }
-                    "br" => {
-                        let style = InlineStyle {
-                            bold: bold_depth > 0,
-                            italic: italic_depth > 0,
-                            underline: underline_depth > 0,
-                            strikethrough: strike_depth > 0,
-                            code: code_depth > 0,
-                            small: small_depth > 0,
-                            link_href: link_stack.last().map(|(h, _, _)| h.clone()),
-                        };
-                        if let Some(ref mut tb) = table_builder
-                            && tb.in_cell
-                        {
-                            tb.current_cell.push(InlineSpan {
-                                text: "\n".to_string(),
-                                style,
-                            });
-                        } else if in_pre > 0 {
-                            pre_buf.push('\n');
-                        } else {
-                            cur_spans.push(InlineSpan {
-                                text: "\n".to_string(),
-                                style,
-                            });
-                        }
-                    }
-                    "ul" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        if !self_closing {
-                            list_stack.push(ListFrame::Unordered);
-                        }
-                    }
-                    "ol" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        if !self_closing {
-                            let start_num = attr_val(&attrs, "start")
-                                .and_then(|s| s.parse::<usize>().ok())
-                                .unwrap_or(1);
-                            list_stack.push(ListFrame::Ordered(start_num));
-                        }
-                    }
-                    "li" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        in_li = true;
-                        current_li_num = match list_stack.last_mut() {
-                            Some(ListFrame::Ordered(n)) => {
-                                let cur = *n;
-                                *n += 1;
-                                Some(cur)
-                            }
-                            _ => None,
-                        };
-                    }
-                    "b" | "strong" => {
-                        if !self_closing {
-                            bold_depth += 1;
-                        }
-                    }
-                    "i" | "em" => {
-                        if !self_closing {
-                            italic_depth += 1;
-                        }
-                    }
-                    "u" | "ins" => {
-                        if !self_closing {
-                            underline_depth += 1;
-                        }
-                    }
-                    "s" | "strike" | "del" => {
-                        if !self_closing {
-                            strike_depth += 1;
-                        }
-                    }
-                    "code" | "kbd" | "samp" | "tt" => {
-                        if !self_closing && in_pre == 0 {
-                            code_depth += 1;
-                        }
-                    }
-                    "small" | "sub" | "sup" => {
-                        if !self_closing {
-                            small_depth += 1;
-                        }
-                    }
-                    "a" => {
-                        if !self_closing {
-                            let raw_href = attr_val(&attrs, "href").unwrap_or("");
-                            let resolved = if raw_href.trim().is_empty() {
-                                String::new()
-                            } else {
-                                resolve_relative_url(&base_url, raw_href)
-                            };
-                            let id = attr_val(&attrs, "id").unwrap_or("").to_string();
-                            link_stack.push((resolved, id, String::new()));
-                        }
-                    }
-                    "img" => {
-                        let raw_src = attr_val(&attrs, "src").unwrap_or("").trim();
-                        let alt = attr_val(&attrs, "alt").unwrap_or("").trim().to_string();
-                        let id = attr_val(&attrs, "id").unwrap_or("").to_string();
-                        let width = attr_val(&attrs, "width").and_then(parse_px_dim);
-                        let height = attr_val(&attrs, "height").and_then(parse_px_dim);
-                        if !raw_src.is_empty() {
-                            let resolved_src = resolve_relative_url(&base_url, raw_src);
-                            doc.images.push(DomImage {
-                                src: resolved_src.clone(),
-                                alt: alt.clone(),
-                                id,
-                                width,
-                                height,
-                            });
-                            if table_builder.is_none() {
-                                flush_inline_block(
-                                    &mut cur_spans,
-                                    &mut cur_block_id,
-                                    heading_level,
-                                    blockquote_depth,
-                                    &mut in_li,
-                                    &mut current_li_num,
-                                    list_stack.len(),
-                                    &mut doc.blocks,
-                                    &mut plain_text_lines,
-                                );
-                                doc.blocks.push(DocBlock::Image {
-                                    src: resolved_src,
-                                    alt,
-                                    link_href: link_stack
-                                        .last()
-                                        .map(|(h, _, _)| h.clone())
-                                        .filter(|h| !h.is_empty()),
-                                    width_hint: width,
-                                    height_hint: height,
-                                });
-                            } else if !alt.is_empty()
-                                && let Some(ref mut tb) = table_builder
-                                && tb.in_cell
-                            {
-                                tb.current_cell.push(InlineSpan {
-                                    text: format!("[{alt}]"),
-                                    style: InlineStyle::default(),
-                                });
-                            }
-                        }
-                    }
-                    "table" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        if table_builder.is_none() && !self_closing {
-                            table_builder = Some(TableBuilder {
-                                in_header: false,
-                                headers: Vec::new(),
-                                rows: Vec::new(),
-                                current_row: Vec::new(),
-                                current_cell: Vec::new(),
-                                in_cell: false,
-                            });
-                        }
-                    }
-                    "thead" => {
-                        if let Some(ref mut tb) = table_builder {
-                            tb.in_header = true;
-                        }
-                    }
-                    "tbody" | "tfoot" => {
-                        if let Some(ref mut tb) = table_builder {
-                            tb.in_header = false;
-                        }
-                    }
-                    "tr" => {
-                        if let Some(ref mut tb) = table_builder {
-                            tb.current_row.clear();
-                            tb.in_cell = false;
-                        }
-                    }
-                    "th" => {
-                        if let Some(ref mut tb) = table_builder {
-                            tb.current_cell.clear();
-                            tb.in_cell = true;
-                            tb.in_header = true;
-                        }
-                    }
-                    "td" => {
-                        if let Some(ref mut tb) = table_builder {
-                            tb.current_cell.clear();
-                            tb.in_cell = true;
-                        }
-                    }
-                    "form" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        let action_raw = attr_val(&attrs, "action").unwrap_or("");
-                        let action = if action_raw.trim().is_empty() {
-                            base_url.clone()
-                        } else {
-                            resolve_relative_url(&base_url, action_raw)
-                        };
-                        let method = attr_val(&attrs, "method")
-                            .unwrap_or("GET")
-                            .trim()
-                            .to_ascii_uppercase();
-                        doc.forms.push(DomForm {
-                            id: attr_val(&attrs, "id").unwrap_or("").to_string(),
-                            name: attr_val(&attrs, "name").unwrap_or("").to_string(),
-                            action,
-                            method,
-                            fields: Vec::new(),
-                        });
-                        if !self_closing {
-                            active_form_idx = Some(doc.forms.len() - 1);
-                        }
-                    }
-                    "input" => {
-                        let fidx = ensure_form(&mut doc.forms, &mut active_form_idx, &base_url);
-                        let input_type = attr_val(&attrs, "type")
-                            .unwrap_or("text")
-                            .trim()
-                            .to_ascii_lowercase();
-                        let fname = attr_val(&attrs, "name")
-                            .or_else(|| attr_val(&attrs, "id"))
-                            .unwrap_or("")
-                            .to_string();
-                        let fid = attr_val(&attrs, "id").unwrap_or("").to_string();
-                        let val = attr_val(&attrs, "value").unwrap_or("").to_string();
-                        let placeholder = attr_val(&attrs, "placeholder").unwrap_or("").to_string();
-                        let checked = attrs.iter().any(|(k, _)| k == "checked");
-
-                        let (kind, hidden) = match input_type.as_str() {
-                            "hidden" => (
-                                FormFieldKind::TextInput {
-                                    password: false,
-                                    placeholder: String::new(),
-                                },
-                                true,
-                            ),
-                            "password" => (
-                                FormFieldKind::TextInput {
-                                    password: true,
-                                    placeholder,
-                                },
-                                false,
-                            ),
-                            "checkbox" | "radio" => (FormFieldKind::Checkbox, false),
-                            "submit" | "image" => (
-                                FormFieldKind::SubmitButton {
-                                    label: if val.is_empty() {
-                                        "Submit".to_string()
-                                    } else {
-                                        val.clone()
-                                    },
-                                },
-                                false,
-                            ),
-                            "reset" => (
-                                FormFieldKind::ResetButton {
-                                    label: if val.is_empty() {
-                                        "Reset".to_string()
-                                    } else {
-                                        val.clone()
-                                    },
-                                },
-                                false,
-                            ),
-                            "button" => (
-                                FormFieldKind::SubmitButton {
-                                    label: if val.is_empty() {
-                                        "Button".to_string()
-                                    } else {
-                                        val.clone()
-                                    },
-                                },
-                                false,
-                            ),
-                            _ => (
-                                FormFieldKind::TextInput {
-                                    password: false,
-                                    placeholder,
-                                },
-                                false,
-                            ),
-                        };
-
-                        doc.forms[fidx].fields.push(DomFormField {
-                            name: fname,
-                            id: fid,
-                            kind,
-                            value: val.clone(),
-                            default_value: val,
-                            checked,
-                            default_checked: checked,
-                            hidden,
-                        });
-                        let field_idx = doc.forms[fidx].fields.len() - 1;
-                        if !hidden && table_builder.is_none() {
-                            flush_inline_block(
-                                &mut cur_spans,
-                                &mut cur_block_id,
-                                heading_level,
-                                blockquote_depth,
-                                &mut in_li,
-                                &mut current_li_num,
-                                list_stack.len(),
-                                &mut doc.blocks,
-                                &mut plain_text_lines,
-                            );
-                            doc.blocks.push(DocBlock::FormControl {
-                                form_idx: fidx,
-                                field_idx,
-                            });
-                        }
-                    }
-                    "textarea" => {
-                        if !self_closing {
-                            let fidx = ensure_form(&mut doc.forms, &mut active_form_idx, &base_url);
-                            let rows = attr_val(&attrs, "rows")
-                                .and_then(|r| r.parse::<usize>().ok())
-                                .unwrap_or(3)
-                                .clamp(2, 12);
-                            doc.forms[fidx].fields.push(DomFormField {
-                                name: attr_val(&attrs, "name")
-                                    .or_else(|| attr_val(&attrs, "id"))
-                                    .unwrap_or("")
-                                    .to_string(),
-                                id: attr_val(&attrs, "id").unwrap_or("").to_string(),
-                                kind: FormFieldKind::TextArea { rows },
-                                value: String::new(),
-                                default_value: String::new(),
-                                checked: false,
-                                default_checked: false,
-                                hidden: false,
-                            });
-                            let field_idx = doc.forms[fidx].fields.len() - 1;
-                            textarea_target = Some((fidx, field_idx));
-                            if table_builder.is_none() {
-                                flush_inline_block(
-                                    &mut cur_spans,
-                                    &mut cur_block_id,
-                                    heading_level,
-                                    blockquote_depth,
-                                    &mut in_li,
-                                    &mut current_li_num,
-                                    list_stack.len(),
-                                    &mut doc.blocks,
-                                    &mut plain_text_lines,
-                                );
-                                doc.blocks.push(DocBlock::FormControl {
-                                    form_idx: fidx,
-                                    field_idx,
-                                });
-                            }
-                        }
-                    }
-                    "select" => {
-                        if !self_closing {
-                            select_builder = Some(SelectBuilder {
-                                name: attr_val(&attrs, "name")
-                                    .or_else(|| attr_val(&attrs, "id"))
-                                    .unwrap_or("")
-                                    .to_string(),
-                                id: attr_val(&attrs, "id").unwrap_or("").to_string(),
-                                options: Vec::new(),
-                                selected_value: None,
-                                current_opt_val: None,
-                                current_opt_selected: false,
-                                current_opt_text: String::new(),
-                            });
-                        }
-                    }
-                    "option" => {
-                        if let Some(ref mut sb) = select_builder {
-                            if sb.current_opt_val.is_some() || !sb.current_opt_text.is_empty() {
-                                finalize_select_option(sb);
-                            }
-                            sb.current_opt_val = attr_val(&attrs, "value").map(|s| s.to_string());
-                            sb.current_opt_selected = attrs.iter().any(|(k, _)| k == "selected");
-                            sb.current_opt_text.clear();
-                        }
-                    }
-                    "button" if !self_closing => {
-                        button_builder = Some(ButtonBuilder {
-                            name: attr_val(&attrs, "name").unwrap_or("").to_string(),
-                            id: attr_val(&attrs, "id").unwrap_or("").to_string(),
-                            btn_type: attr_val(&attrs, "type")
-                                .unwrap_or("submit")
-                                .to_ascii_lowercase(),
-                            value: attr_val(&attrs, "value").unwrap_or("").to_string(),
-                            label_buf: String::new(),
-                        });
-                    }
-                    _ => {}
-                }
-            }
-            HtmlToken::EndTag { name } => {
-                if skip_depth > 0 {
-                    skip_depth -= 1;
-                    continue;
-                }
-
-                // Finalize matching open_ids tracker if closing its tag
-                if let Some(pos) = open_ids
-                    .iter()
-                    .rposition(|o| o.tag_name.eq_ignore_ascii_case(&name))
-                {
-                    let finished = open_ids.remove(pos);
-                    let clean_text = collapse_whitespace(&finished.text_buf).trim().to_string();
-                    if seen_ids.insert(finished.id.clone()) {
-                        doc.element_order.push(finished.id.clone());
-                    }
-                    doc.elements_by_id.insert(
-                        finished.id.to_ascii_lowercase(),
-                        DomElementSnapshot {
-                            id: finished.id,
-                            tag_name: finished.tag_name,
-                            inner_text: clean_text.clone(),
-                            inner_html: clean_text,
-                            attrs: finished.attrs,
-                        },
-                    );
-                }
-
-                match name.as_str() {
-                    "title" => {
-                        in_title = false;
-                        doc.title = collapse_whitespace(&doc.title).trim().to_string();
-                    }
-                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        heading_level = None;
-                    }
-                    "p" | "div" | "section" | "article" | "header" | "footer" | "main" | "nav"
-                    | "aside" | "dt" | "dd" | "figcaption" => {
-                        if table_builder.is_none() {
-                            flush_inline_block(
-                                &mut cur_spans,
-                                &mut cur_block_id,
-                                heading_level,
-                                blockquote_depth,
-                                &mut in_li,
-                                &mut current_li_num,
-                                list_stack.len(),
-                                &mut doc.blocks,
-                                &mut plain_text_lines,
-                            );
-                        }
-                    }
-                    "blockquote" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        blockquote_depth = blockquote_depth.saturating_sub(1);
-                    }
-                    "pre" => {
-                        if in_pre > 0 {
-                            in_pre -= 1;
-                            if in_pre == 0 {
-                                let code = pre_buf.trim_matches('\n').to_string();
-                                if !code.is_empty() {
-                                    plain_text_lines.push(code.clone());
-                                    doc.blocks.push(DocBlock::CodeBlock { code });
-                                }
-                                pre_buf.clear();
-                            }
-                        }
-                    }
-                    "ul" | "ol" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        list_stack.pop();
-                    }
-                    "li" => {
-                        flush_inline_block(
-                            &mut cur_spans,
-                            &mut cur_block_id,
-                            heading_level,
-                            blockquote_depth,
-                            &mut in_li,
-                            &mut current_li_num,
-                            list_stack.len(),
-                            &mut doc.blocks,
-                            &mut plain_text_lines,
-                        );
-                        in_li = false;
-                    }
-                    "b" | "strong" => bold_depth = bold_depth.saturating_sub(1),
-                    "i" | "em" => italic_depth = italic_depth.saturating_sub(1),
-                    "u" | "ins" => underline_depth = underline_depth.saturating_sub(1),
-                    "s" | "strike" | "del" => strike_depth = strike_depth.saturating_sub(1),
-                    "code" | "kbd" | "samp" | "tt" => code_depth = code_depth.saturating_sub(1),
-                    "small" | "sub" | "sup" => small_depth = small_depth.saturating_sub(1),
-                    "a" => {
-                        if let Some((href, id, txt)) = link_stack.pop()
-                            && !href.is_empty()
-                        {
-                            doc.links.push(DomLink {
-                                href,
-                                text: collapse_whitespace(&txt).trim().to_string(),
-                                id,
-                            });
-                        }
-                    }
-                    "th" | "td" => {
-                        if let Some(ref mut tb) = table_builder
-                            && tb.in_cell
-                        {
-                            let mut cell = std::mem::take(&mut tb.current_cell);
-                            trim_inline_spans(&mut cell);
-                            tb.current_row.push(cell);
-                            tb.in_cell = false;
-                        }
-                    }
-                    "tr" => {
-                        if let Some(ref mut tb) = table_builder
-                            && !tb.current_row.is_empty()
-                        {
-                            let row = std::mem::take(&mut tb.current_row);
-                            let row_txt: Vec<String> = row
-                                .iter()
-                                .map(|c| {
-                                    c.iter()
-                                        .map(|s| s.text.as_str())
-                                        .collect::<String>()
-                                        .trim()
-                                        .to_string()
-                                })
-                                .collect();
-                            if !row_txt.iter().all(|s| s.is_empty()) {
-                                plain_text_lines.push(row_txt.join("\t"));
-                            }
-                            if tb.in_header && tb.headers.is_empty() {
-                                tb.headers = row;
-                            } else {
-                                tb.rows.push(row);
-                            }
-                            tb.in_header = false;
-                        }
-                    }
-                    "table" => {
-                        if let Some(tb) = table_builder.take()
-                            && (!tb.headers.is_empty() || !tb.rows.is_empty())
-                        {
-                            doc.blocks.push(DocBlock::Table {
-                                headers: tb.headers,
-                                rows: tb.rows,
-                            });
-                        }
-                    }
-                    "form" => {
-                        active_form_idx = None;
-                    }
-                    "textarea" => {
-                        if let Some((fidx, fld_idx)) = textarea_target.take()
-                            && let Some(form) = doc.forms.get_mut(fidx)
-                            && let Some(field) = form.fields.get_mut(fld_idx)
-                        {
-                            field.default_value = field.value.clone();
-                        }
-                    }
-                    "option" => {
-                        if let Some(ref mut sb) = select_builder {
-                            finalize_select_option(sb);
-                        }
-                    }
-                    "select" => {
-                        if let Some(mut sb) = select_builder.take() {
-                            if sb.current_opt_val.is_some() || !sb.current_opt_text.is_empty() {
-                                finalize_select_option(&mut sb);
-                            }
-                            let fidx = ensure_form(&mut doc.forms, &mut active_form_idx, &base_url);
-                            let initial_val = sb
-                                .selected_value
-                                .or_else(|| sb.options.first().map(|(v, _)| v.clone()))
-                                .unwrap_or_default();
-                            doc.forms[fidx].fields.push(DomFormField {
-                                name: sb.name,
-                                id: sb.id,
-                                kind: FormFieldKind::Select {
-                                    options: sb.options,
-                                },
-                                value: initial_val.clone(),
-                                default_value: initial_val,
-                                checked: false,
-                                default_checked: false,
-                                hidden: false,
-                            });
-                            let field_idx = doc.forms[fidx].fields.len() - 1;
-                            if table_builder.is_none() {
-                                flush_inline_block(
-                                    &mut cur_spans,
-                                    &mut cur_block_id,
-                                    heading_level,
-                                    blockquote_depth,
-                                    &mut in_li,
-                                    &mut current_li_num,
-                                    list_stack.len(),
-                                    &mut doc.blocks,
-                                    &mut plain_text_lines,
-                                );
-                                doc.blocks.push(DocBlock::FormControl {
-                                    form_idx: fidx,
-                                    field_idx,
-                                });
-                            }
-                        }
-                    }
-                    "button" => {
-                        if let Some(bb) = button_builder.take() {
-                            let fidx = ensure_form(&mut doc.forms, &mut active_form_idx, &base_url);
-                            let clean_lbl = collapse_whitespace(&bb.label_buf).trim().to_string();
-                            let label = if clean_lbl.is_empty() {
-                                "Submit".to_string()
-                            } else {
-                                clean_lbl
-                            };
-                            let kind = if bb.btn_type == "reset" {
-                                FormFieldKind::ResetButton { label }
-                            } else {
-                                FormFieldKind::SubmitButton { label }
-                            };
-                            doc.forms[fidx].fields.push(DomFormField {
-                                name: bb.name,
-                                id: bb.id,
-                                kind,
-                                value: bb.value.clone(),
-                                default_value: bb.value,
-                                checked: false,
-                                default_checked: false,
-                                hidden: false,
-                            });
-                            let field_idx = doc.forms[fidx].fields.len() - 1;
-                            if table_builder.is_none() {
-                                flush_inline_block(
-                                    &mut cur_spans,
-                                    &mut cur_block_id,
-                                    heading_level,
-                                    blockquote_depth,
-                                    &mut in_li,
-                                    &mut current_li_num,
-                                    list_stack.len(),
-                                    &mut doc.blocks,
-                                    &mut plain_text_lines,
-                                );
-                                doc.blocks.push(DocBlock::FormControl {
-                                    form_idx: fidx,
-                                    field_idx,
-                                });
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            HtmlToken::Text(txt) => {
-                if skip_depth > 0 {
-                    continue;
-                }
-                if in_title {
-                    doc.title.push_str(&txt);
-                    continue;
-                }
-                for tracker in &mut open_ids {
-                    tracker.text_buf.push_str(&txt);
-                }
-                if let Some((fidx, fld_idx)) = textarea_target {
-                    if let Some(form) = doc.forms.get_mut(fidx)
-                        && let Some(field) = form.fields.get_mut(fld_idx)
-                    {
-                        field.value.push_str(&txt);
-                    }
-                    continue;
-                }
-                if let Some(ref mut sb) = select_builder {
-                    sb.current_opt_text.push_str(&txt);
-                    continue;
-                }
-                if let Some(ref mut bb) = button_builder {
-                    bb.label_buf.push_str(&txt);
-                    continue;
-                }
-                if in_pre > 0 {
-                    pre_buf.push_str(&txt);
-                    continue;
-                }
-
-                let collapsed = collapse_whitespace(&txt);
-                if collapsed.is_empty() {
-                    continue;
-                }
-                if let Some((_, _, ltxt)) = link_stack.last_mut() {
-                    ltxt.push_str(&collapsed);
-                }
-                let style = InlineStyle {
-                    bold: bold_depth > 0,
-                    italic: italic_depth > 0,
-                    underline: underline_depth > 0,
-                    strikethrough: strike_depth > 0,
-                    code: code_depth > 0,
-                    small: small_depth > 0,
-                    link_href: link_stack
-                        .last()
-                        .map(|(h, _, _)| h.clone())
-                        .filter(|h| !h.is_empty()),
-                };
-
-                if let Some(ref mut tb) = table_builder {
-                    if tb.in_cell {
-                        push_merged_span(&mut tb.current_cell, collapsed, style);
-                    }
-                } else {
-                    push_merged_span(&mut cur_spans, collapsed, style);
-                }
-            }
-        }
-    }
-
-    flush_inline_block(
-        &mut cur_spans,
-        &mut cur_block_id,
-        heading_level,
-        blockquote_depth,
-        &mut in_li,
-        &mut current_li_num,
-        list_stack.len(),
-        &mut doc.blocks,
-        &mut plain_text_lines,
-    );
-    doc.body_inner_text = plain_text_lines.join("\n");
+    doc.blocks = blocks;
+    doc.body_inner_text = plain_lines.join("\n");
     doc
-}
-
-fn finalize_select_option(sb: &mut SelectBuilder) {
-    let label = collapse_whitespace(&sb.current_opt_text).trim().to_string();
-    let val = sb
-        .current_opt_val
-        .take()
-        .unwrap_or_else(|| label.clone());
-    if !label.is_empty() || !val.is_empty() {
-        if sb.current_opt_selected {
-            sb.selected_value = Some(val.clone());
-        }
-        sb.options.push((val, if label.is_empty() { "(empty)".to_string() } else { label }));
-    }
-    sb.current_opt_selected = false;
-    sb.current_opt_text.clear();
 }
 
 fn extract_body_inner_html(html: &str) -> String {
@@ -2720,6 +4264,11 @@ fn styles_eq(a: &InlineStyle, b: &InlineStyle) -> bool {
         && a.code == b.code
         && a.small == b.small
         && a.link_href == b.link_href
+        && a.color == b.color
+        && a.bg_color == b.bg_color
+        && a.border_color == b.border_color
+        && a.button_padding == b.button_padding
+        && a.no_underline == b.no_underline
 }
 
 fn trim_inline_spans(spans: &mut Vec<InlineSpan>) {

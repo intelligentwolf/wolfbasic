@@ -210,4 +210,81 @@ RevisionVer=0
         let p2 = parse_vbp(omitted_startup.as_bytes(), "NoStartup.vbp").unwrap();
         assert_eq!(p2.startup, "Sub Main");
     }
+
+    #[test]
+    fn nested_begin_property_and_flat_control_indexing() {
+        let src = "\
+VERSION 5.00
+Begin VB.Form frmTabs
+   Caption         =   \"Tabs Test\"
+   Begin VB.Frame fraOuter
+      Caption      =   \"Outer\"
+      Begin VB.CommandButton cmdInner
+         Caption   =   \"Inner\"
+      End
+      Begin MSComctlLib.TabStrip tsMain
+         BeginProperty Tabs
+            BeginProperty Tab1
+               Key       =   \"general\"
+               Caption   =   \"General\"
+            EndProperty
+            BeginProperty Tab2
+               Key       =   \"advanced\"
+               Caption   =   \"Advanced\"
+            EndProperty
+         EndProperty
+      End
+   End
+   Begin VB.Label lblAfter
+      Caption      =   \"After\"
+   End
+End
+Attribute VB_Name = \"frmTabs\"
+";
+        let form = parse_frm(src.as_bytes(), "frmTabs.frm").unwrap();
+        let meta = form.flat_controls_meta();
+        assert_eq!(meta.len(), 4);
+        assert_eq!(meta[0].1, "fraOuter");
+        assert_eq!(meta[0].4, None);
+        assert_eq!(meta[1].1, "cmdInner");
+        assert_eq!(meta[1].4.as_deref(), Some("fraOuter"));
+        assert_eq!(meta[2].1, "tsMain");
+        assert_eq!(meta[2].4.as_deref(), Some("fraOuter"));
+        assert_eq!(meta[3].1, "lblAfter");
+        assert_eq!(meta[3].4, None);
+
+        let ts = form.control_by_flat_idx(2).unwrap();
+        match ts.get_prop("Tabs") {
+            Some(PropValue::SubProps(root)) => {
+                assert!(root.contains_key("Tab1"));
+                assert!(root.contains_key("Tab2"));
+            }
+            other => panic!("Expected nested SubProps for Tabs, got {other:?}"),
+        }
+
+        // Round-trip serialize -> re-parse preserves nested BeginProperty blocks
+        let saved = serialize_frm(&form);
+        let reparsed = parse_frm(saved.as_bytes(), "frmTabs.frm").unwrap();
+        assert_eq!(reparsed.flat_controls_meta(), meta);
+        assert!(reparsed.control_by_flat_idx(2).unwrap().get_prop("Tabs").is_some());
+
+        // Mutate nested control by flat index, then remove it
+        let mut form_mut = form.clone();
+        form_mut
+            .control_by_flat_idx_mut(1)
+            .unwrap()
+            .properties
+            .insert("Caption".to_string(), PropValue::String("Updated".to_string()));
+        assert_eq!(
+            form_mut.control_by_flat_idx(1).unwrap().get_str("Caption", ""),
+            "Updated"
+        );
+        assert_eq!(
+            form_mut.parent_name_by_flat_idx(1).as_deref(),
+            Some("fraOuter")
+        );
+        assert!(form_mut.remove_control_by_flat_idx(1));
+        assert_eq!(form_mut.flat_controls_meta().len(), 3);
+        assert_eq!(form_mut.control_by_flat_idx(1).unwrap().name, "tsMain");
+    }
 }

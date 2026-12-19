@@ -45,6 +45,10 @@ pub struct WolfBasicIdeApp {
     recent: RecentProjects,
     settings: IdeSettings,
     show_project_props: bool,
+    show_components_gallery: bool,
+    gallery_category: usize,
+    gallery_filter: String,
+    toolbox_filter: String,
     show_new_project: bool,
     new_proj_type: ProjectType,
     new_proj_name: String,
@@ -103,6 +107,10 @@ impl WolfBasicIdeApp {
             recent,
             settings,
             show_project_props: false,
+            show_components_gallery: false,
+            gallery_category: 0,
+            gallery_filter: String::new(),
+            toolbox_filter: String::new(),
             show_new_project: false,
             new_proj_type: ProjectType::Exe,
             new_proj_name: "WolfApp1".to_string(),
@@ -415,6 +423,9 @@ impl eframe::App for WolfBasicIdeApp {
         if ui.input(|i| i.key_pressed(Key::F1)) {
             self.help.show_help = !self.help.show_help;
         }
+        if ui.input(|i| i.modifiers.ctrl && i.key_pressed(Key::T)) {
+            self.show_components_gallery = !self.show_components_gallery;
+        }
         if ui.input(|i| i.key_pressed(Key::F5) && i.modifiers.shift) {
             self.stop_project();
         } else if ui.input(|i| i.key_pressed(Key::F5)) {
@@ -564,6 +575,10 @@ impl eframe::App for WolfBasicIdeApp {
                         ui.close();
                     }
                     ui.separator();
+                    if ui.button("Components Gallery... (Ctrl+T)").clicked() {
+                        self.show_components_gallery = true;
+                        ui.close();
+                    }
                     if ui.button("Project Properties...").clicked() {
                         self.show_project_props = true;
                         ui.close();
@@ -695,10 +710,31 @@ impl eframe::App for WolfBasicIdeApp {
 
         // Left Toolbox (Console apps show non-visual component controls for hidden component forms)
         egui::Panel::left("ide_toolbox")
-            .default_size(148.0)
+            .default_size(172.0)
             .resizable(true)
             .show(ui, |ui| {
-                ui.strong("Toolbox");
+                ui.horizontal(|ui| {
+                    ui.strong("Toolbox");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .small_button("All...")
+                            .on_hover_text("Open Components Gallery (Ctrl+T)")
+                            .clicked()
+                        {
+                            self.show_components_gallery = true;
+                        }
+                    });
+                });
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.toolbox_filter)
+                            .hint_text("Filter tools...")
+                            .desired_width((ui.available_width() - 24.0).max(60.0)),
+                    );
+                    if !self.toolbox_filter.is_empty() && ui.small_button("x").clicked() {
+                        self.toolbox_filter.clear();
+                    }
+                });
                 if self.project.is_console() {
                     ui.colored_label(
                         self.theme.text_secondary,
@@ -706,19 +742,56 @@ impl eframe::App for WolfBasicIdeApp {
                     );
                 }
                 ui.separator();
+                let filter_low = self.toolbox_filter.trim().to_ascii_lowercase();
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    let console_sections: &[(&str, bool, &[ToolKind])] = &[(
-                        "Console Components",
-                        true,
-                        &[
-                            ToolKind::Pointer,
-                            ToolKind::Timer,
-                            ToolKind::DataControl,
-                            ToolKind::WebBrowser,
-                            ToolKind::Inet,
-                            ToolKind::Winsock,
-                        ],
-                    )];
+                    let console_sections: &[(&str, bool, &[ToolKind])] = &[
+                        (
+                            "Console Components",
+                            true,
+                            &[
+                                ToolKind::Pointer,
+                                ToolKind::Timer,
+                                ToolKind::DataControl,
+                                ToolKind::WebBrowser,
+                                ToolKind::Inet,
+                                ToolKind::Winsock,
+                            ],
+                        ),
+                        (
+                            "Wolf.* Net & Mail",
+                            true,
+                            &[
+                                ToolKind::WolfHttp,
+                                ToolKind::WolfHttpRequest,
+                                ToolKind::WolfFtp,
+                                ToolKind::WolfMailMan,
+                                ToolKind::WolfEmail,
+                            ],
+                        ),
+                        (
+                            "Wolf.* Data & Formats",
+                            true,
+                            &[
+                                ToolKind::WolfJsonObject,
+                                ToolKind::WolfJsonArray,
+                                ToolKind::WolfXml,
+                                ToolKind::WolfCsv,
+                                ToolKind::WolfStringBuilder,
+                                ToolKind::WolfBinData,
+                                ToolKind::WolfGlobal,
+                            ],
+                        ),
+                        (
+                            "Wolf.* Crypto & Zip",
+                            true,
+                            &[
+                                ToolKind::WolfCrypt,
+                                ToolKind::WolfJwt,
+                                ToolKind::WolfZip,
+                                ToolKind::WolfGzip,
+                            ],
+                        ),
+                    ];
                     let windowed_sections: &[(&str, bool, &[ToolKind])] = &[
                         (
                             "Standard",
@@ -766,17 +839,67 @@ impl eframe::App for WolfBasicIdeApp {
                                 ToolKind::CommonDialog,
                             ],
                         ),
+                        (
+                            "Wolf.* Net & Mail",
+                            true,
+                            &[
+                                ToolKind::WolfHttp,
+                                ToolKind::WolfHttpRequest,
+                                ToolKind::WolfFtp,
+                                ToolKind::WolfMailMan,
+                                ToolKind::WolfEmail,
+                            ],
+                        ),
+                        (
+                            "Wolf.* Data & Formats",
+                            true,
+                            &[
+                                ToolKind::WolfJsonObject,
+                                ToolKind::WolfJsonArray,
+                                ToolKind::WolfXml,
+                                ToolKind::WolfCsv,
+                                ToolKind::WolfStringBuilder,
+                                ToolKind::WolfBinData,
+                                ToolKind::WolfGlobal,
+                            ],
+                        ),
+                        (
+                            "Wolf.* Crypto & Zip",
+                            true,
+                            &[
+                                ToolKind::WolfCrypt,
+                                ToolKind::WolfJwt,
+                                ToolKind::WolfZip,
+                                ToolKind::WolfGzip,
+                            ],
+                        ),
                     ];
                     let sections = if self.project.is_console() {
                         console_sections
                     } else {
                         windowed_sections
                     };
+                    let mut any_shown = false;
                     for (heading, default_open, tools) in sections {
+                        let visible_tools: Vec<ToolKind> = tools
+                            .iter()
+                            .copied()
+                            .filter(|t| {
+                                filter_low.is_empty()
+                                    || t.label().to_ascii_lowercase().contains(&filter_low)
+                                    || t.vb_type().to_ascii_lowercase().contains(&filter_low)
+                                    || t.summary().to_ascii_lowercase().contains(&filter_low)
+                            })
+                            .collect();
+                        if visible_tools.is_empty() {
+                            continue;
+                        }
+                        any_shown = true;
                         egui::CollapsingHeader::new(*heading)
                             .default_open(*default_open)
+                            .open(if filter_low.is_empty() { None } else { Some(true) })
                             .show(ui, |ui| {
-                                for &tool in *tools {
+                                for tool in visible_tools {
                                     let selected = self.designer.active_tool == tool;
                                     let (rect, resp) = ui.allocate_exact_size(
                                         Vec2::new(ui.available_width(), 24.0),
@@ -814,13 +937,24 @@ impl eframe::App for WolfBasicIdeApp {
                                         egui::FontId::proportional(12.5),
                                         ink,
                                     );
-                                    if resp.clicked() {
+                                    let tip = if tool.vb_type().is_empty() {
+                                        tool.summary().to_string()
+                                    } else {
+                                        format!("{} — {}", tool.vb_type(), tool.summary())
+                                    };
+                                    if resp.on_hover_text(tip).clicked() {
                                         self.designer.active_tool = tool;
                                         self.center_mode = CenterMode::Designer;
                                     }
                                 }
                             });
                         ui.add_space(2.0);
+                    }
+                    if !any_shown {
+                        ui.colored_label(self.theme.text_secondary, "No matching tools.");
+                        if ui.small_button("Clear filter").clicked() {
+                            self.toolbox_filter.clear();
+                        }
                     }
                 });
             });
@@ -937,7 +1071,7 @@ impl eframe::App for WolfBasicIdeApp {
                 if let Some(jump_line) = self.properties.show(
                     ui,
                     &mut self.project,
-                    &self.designer.selection,
+                    &mut self.designer.selection,
                     &self.theme,
                 ) {
                     self.center_mode = CenterMode::Code;
@@ -1459,6 +1593,288 @@ impl eframe::App for WolfBasicIdeApp {
                 self.create_new_project();
             } else if !open || ui.input(|i| i.key_pressed(Key::Escape)) {
                 self.show_new_project = false;
+            }
+        }
+
+        // Components Gallery Modal (Ctrl+T)
+        if self.show_components_gallery {
+            let mut open = self.show_components_gallery;
+            let mut add_to_form: Option<ToolKind> = None;
+            let mut select_tool: Option<ToolKind> = None;
+            const CATS: &[(&str, &[ToolKind])] = &[
+                (
+                    "All Components",
+                    &[
+                        ToolKind::CommandButton,
+                        ToolKind::Label,
+                        ToolKind::TextBox,
+                        ToolKind::CheckBox,
+                        ToolKind::OptionButton,
+                        ToolKind::ListBox,
+                        ToolKind::ComboBox,
+                        ToolKind::Frame,
+                        ToolKind::PictureBox,
+                        ToolKind::Timer,
+                        ToolKind::Shape,
+                        ToolKind::Line,
+                        ToolKind::HScrollBar,
+                        ToolKind::VScrollBar,
+                        ToolKind::DataControl,
+                        ToolKind::FlexGrid,
+                        ToolKind::DataGrid,
+                        ToolKind::ListView,
+                        ToolKind::TreeView,
+                        ToolKind::ProgressBar,
+                        ToolKind::Slider,
+                        ToolKind::TabStrip,
+                        ToolKind::StatusBar,
+                        ToolKind::WebBrowser,
+                        ToolKind::Inet,
+                        ToolKind::Winsock,
+                        ToolKind::CommonDialog,
+                        ToolKind::WolfHttp,
+                        ToolKind::WolfHttpRequest,
+                        ToolKind::WolfFtp,
+                        ToolKind::WolfMailMan,
+                        ToolKind::WolfEmail,
+                        ToolKind::WolfJsonObject,
+                        ToolKind::WolfJsonArray,
+                        ToolKind::WolfXml,
+                        ToolKind::WolfCsv,
+                        ToolKind::WolfStringBuilder,
+                        ToolKind::WolfBinData,
+                        ToolKind::WolfGlobal,
+                        ToolKind::WolfCrypt,
+                        ToolKind::WolfJwt,
+                        ToolKind::WolfZip,
+                        ToolKind::WolfGzip,
+                    ],
+                ),
+                (
+                    "Wolf.* Enterprise Suite",
+                    &[
+                        ToolKind::WolfHttp,
+                        ToolKind::WolfHttpRequest,
+                        ToolKind::WolfFtp,
+                        ToolKind::WolfMailMan,
+                        ToolKind::WolfEmail,
+                        ToolKind::WolfJsonObject,
+                        ToolKind::WolfJsonArray,
+                        ToolKind::WolfXml,
+                        ToolKind::WolfCsv,
+                        ToolKind::WolfStringBuilder,
+                        ToolKind::WolfBinData,
+                        ToolKind::WolfGlobal,
+                        ToolKind::WolfCrypt,
+                        ToolKind::WolfJwt,
+                        ToolKind::WolfZip,
+                        ToolKind::WolfGzip,
+                    ],
+                ),
+                (
+                    "Standard Controls",
+                    &[
+                        ToolKind::CommandButton,
+                        ToolKind::Label,
+                        ToolKind::TextBox,
+                        ToolKind::CheckBox,
+                        ToolKind::OptionButton,
+                        ToolKind::ListBox,
+                        ToolKind::ComboBox,
+                        ToolKind::Frame,
+                        ToolKind::PictureBox,
+                        ToolKind::Timer,
+                        ToolKind::Shape,
+                        ToolKind::Line,
+                        ToolKind::HScrollBar,
+                        ToolKind::VScrollBar,
+                    ],
+                ),
+                (
+                    "Data & Views",
+                    &[
+                        ToolKind::DataControl,
+                        ToolKind::FlexGrid,
+                        ToolKind::DataGrid,
+                        ToolKind::ListView,
+                        ToolKind::TreeView,
+                        ToolKind::ProgressBar,
+                        ToolKind::Slider,
+                        ToolKind::TabStrip,
+                        ToolKind::StatusBar,
+                    ],
+                ),
+                (
+                    "Internet & System",
+                    &[
+                        ToolKind::WebBrowser,
+                        ToolKind::Inet,
+                        ToolKind::Winsock,
+                        ToolKind::CommonDialog,
+                    ],
+                ),
+            ];
+            let has_active_form = !self.project.forms.is_empty();
+            egui::Window::new("Components Gallery")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(true)
+                .default_size([640.0, 440.0])
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ui.ctx(), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Search:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.gallery_filter)
+                                .hint_text("Filter by name, ProgID (e.g. Wolf.Http), or capability...")
+                                .desired_width((ui.available_width() - 32.0).max(160.0)),
+                        );
+                        if !self.gallery_filter.is_empty() && ui.small_button("x").clicked() {
+                            self.gallery_filter.clear();
+                        }
+                    });
+                    ui.separator();
+                    let q_low = self.gallery_filter.trim().to_ascii_lowercase();
+                    ui.columns(2, |cols| {
+                        cols[0].set_max_width(180.0);
+                        cols[0].strong("Categories");
+                        cols[0].add_space(4.0);
+                        for (ci, (name, items)) in CATS.iter().enumerate() {
+                            let label = format!("{name} ({})", items.len());
+                            if cols[0]
+                                .selectable_label(self.gallery_category == ci, label)
+                                .clicked()
+                            {
+                                self.gallery_category = ci;
+                            }
+                        }
+
+                        cols[1].strong(CATS[self.gallery_category.min(CATS.len() - 1)].0);
+                        cols[1].add_space(4.0);
+                        let list = CATS[self.gallery_category.min(CATS.len() - 1)].1;
+                        egui::ScrollArea::vertical()
+                            .id_salt("gallery_list_scroll")
+                            .max_height(330.0)
+                            .show(&mut cols[1], |ui| {
+                                let mut found = false;
+                                for &tool in list {
+                                    if !q_low.is_empty()
+                                        && !tool.label().to_ascii_lowercase().contains(&q_low)
+                                        && !tool.vb_type().to_ascii_lowercase().contains(&q_low)
+                                        && !tool.summary().to_ascii_lowercase().contains(&q_low)
+                                    {
+                                        continue;
+                                    }
+                                    found = true;
+                                    egui::Frame::new()
+                                        .fill(self.theme.recessed_bg)
+                                        .stroke(Stroke::new(1.0, self.theme.border))
+                                        .corner_radius(CornerRadius::same(4))
+                                        .inner_margin(6.0)
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
+                                                let (ir, _) = ui.allocate_exact_size(
+                                                    Vec2::splat(24.0),
+                                                    egui::Sense::hover(),
+                                                );
+                                                paint_tool_icon(
+                                                    ui.painter(),
+                                                    ir,
+                                                    tool,
+                                                    self.theme.text_primary,
+                                                    self.theme.brand_accent,
+                                                );
+                                                ui.vertical(|ui| {
+                                                    ui.horizontal(|ui| {
+                                                        ui.strong(tool.vb_type());
+                                                        if tool.is_non_visual() {
+                                                            ui.colored_label(
+                                                                self.theme.text_secondary,
+                                                                "(non-visual)",
+                                                            );
+                                                        }
+                                                    });
+                                                    ui.colored_label(
+                                                        self.theme.text_secondary,
+                                                        tool.summary(),
+                                                    );
+                                                });
+                                            });
+                                            ui.horizontal(|ui| {
+                                                if ui.small_button("Select Tool").clicked() {
+                                                    select_tool = Some(tool);
+                                                }
+                                                let add_btn = egui::Button::new(
+                                                    egui::RichText::new("Add to Form")
+                                                        .color(Color32::WHITE),
+                                                )
+                                                .fill(self.theme.brand_accent);
+                                                if ui
+                                                    .add_enabled(has_active_form, add_btn)
+                                                    .clicked()
+                                                {
+                                                    add_to_form = Some(tool);
+                                                }
+                                            });
+                                        });
+                                    ui.add_space(4.0);
+                                }
+                                if !found {
+                                    ui.colored_label(
+                                        self.theme.text_secondary,
+                                        "No components match your search.",
+                                    );
+                                }
+                            });
+                    });
+                });
+            if let Some(tool) = select_tool {
+                self.designer.active_tool = tool;
+                self.center_mode = CenterMode::Designer;
+                self.show_components_gallery = false;
+                self.status_message = format!(
+                    "Selected {} — click on the Form Designer to place it",
+                    tool.vb_type()
+                );
+            } else if let Some(tool) = add_to_form {
+                let target_fidx = match self.project.active {
+                    Some(ActiveItem::Form(i)) => i,
+                    _ => {
+                        self.project.active = Some(ActiveItem::Form(0));
+                        0
+                    }
+                };
+                if target_fidx < self.project.forms.len() {
+                    self.project.push_undo();
+                    let entry = &mut self.project.forms[target_fidx];
+                    let non_vis_count = entry
+                        .form
+                        .flat_controls_meta()
+                        .iter()
+                        .filter(|(_, _, ty, _, _)| {
+                            ToolKind::from_control_type(ty)
+                                .is_some_and(ToolKind::is_non_visual)
+                        })
+                        .count();
+                    let col = (non_vis_count % 6) as f32;
+                    let row = (non_vis_count / 6) as f32;
+                    let sz = tool.default_size_px();
+                    let x = 16.0 + col * 48.0;
+                    let y = 16.0 + row * 48.0;
+                    let new_ctrl =
+                        crate::designer::create_new_control(entry, tool, x, y, sz.x, sz.y);
+                    let cname = new_ctrl.name.clone();
+                    entry.form.controls.push(new_ctrl);
+                    entry.dirty = true;
+                    let new_idx = entry.form.flat_controls_meta().len().saturating_sub(1);
+                    self.designer.selection = DesignerSelection::Control(new_idx);
+                    self.designer.active_tool = ToolKind::Pointer;
+                    self.center_mode = CenterMode::Designer;
+                    self.status_message = format!("Added {cname} ({})", tool.vb_type());
+                }
+                self.show_components_gallery = false;
+            } else if !open || ui.input(|i| i.key_pressed(Key::Escape)) {
+                self.show_components_gallery = false;
             }
         }
 

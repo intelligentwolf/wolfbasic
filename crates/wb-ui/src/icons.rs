@@ -30,6 +30,22 @@ pub enum ToolKind {
     Inet,
     Winsock,
     CommonDialog,
+    WolfHttp,
+    WolfHttpRequest,
+    WolfFtp,
+    WolfMailMan,
+    WolfEmail,
+    WolfJsonObject,
+    WolfJsonArray,
+    WolfXml,
+    WolfCsv,
+    WolfStringBuilder,
+    WolfBinData,
+    WolfGlobal,
+    WolfCrypt,
+    WolfJwt,
+    WolfZip,
+    WolfGzip,
 }
 
 impl ToolKind {
@@ -63,7 +79,178 @@ impl ToolKind {
             Self::Inet => "Inet",
             Self::Winsock => "Winsock",
             Self::CommonDialog => "Dialog",
+            Self::WolfHttp => "Wolf.Http",
+            Self::WolfHttpRequest => "Wolf.HttpReq",
+            Self::WolfFtp => "Wolf.Ftp",
+            Self::WolfMailMan => "Wolf.MailMan",
+            Self::WolfEmail => "Wolf.Email",
+            Self::WolfJsonObject => "Wolf.Json",
+            Self::WolfJsonArray => "Wolf.JsonArr",
+            Self::WolfXml => "Wolf.Xml",
+            Self::WolfCsv => "Wolf.Csv",
+            Self::WolfStringBuilder => "Wolf.StrBldr",
+            Self::WolfBinData => "Wolf.BinData",
+            Self::WolfGlobal => "Wolf.Global",
+            Self::WolfCrypt => "Wolf.Crypt",
+            Self::WolfJwt => "Wolf.Jwt",
+            Self::WolfZip => "Wolf.Zip",
+            Self::WolfGzip => "Wolf.Gzip",
         }
+    }
+
+    pub fn summary(self) -> &'static str {
+        match self {
+            Self::Pointer => "Select, move, and resize controls on the form",
+            Self::CommandButton => "Clickable push button that fires Click",
+            Self::Label => "Display static or data-bound text",
+            Self::TextBox => "Single or multi-line text input box",
+            Self::CheckBox => "Toggleable checked/unchecked/grayed box",
+            Self::OptionButton => "Mutually exclusive radio option",
+            Self::Frame => "Container frame grouping related controls",
+            Self::ListBox => "Scrollable list with single or multi-select",
+            Self::ComboBox => "Dropdown or editable combo selector",
+            Self::Timer => "Periodic background timer firing Timer event",
+            Self::PictureBox => "Graphics surface supporting Line, Circle, PSet",
+            Self::Shape => "Rectangle, square, circle, oval, or rounded shape",
+            Self::Line => "Straight horizontal, vertical, or diagonal line",
+            Self::HScrollBar => "Horizontal scrollbar control",
+            Self::VScrollBar => "Vertical scrollbar control",
+            Self::FlexGrid => "Editable spreadsheet-style cell grid",
+            Self::DataGrid => "Data-bound tabular record grid",
+            Self::ListView => "Multi-column list with icon, list, and report views",
+            Self::TreeView => "Hierarchical expandable tree view",
+            Self::ProgressBar => "Horizontal or vertical progress indicator",
+            Self::Slider => "Numeric trackbar slider with tick marks",
+            Self::TabStrip => "Multi-tab strip/SSTab container selector",
+            Self::StatusBar => "Bottom multi-panel status bar",
+            Self::DataControl => "SQLite, MariaDB, or REST API data source",
+            Self::WebBrowser => "Embedded pure-Rust HTML5/CSS3 internet browser",
+            Self::Inet => "HTTP/HTTPS transfer control (OpenURL/Execute)",
+            Self::Winsock => "TCP and UDP socket networking control",
+            Self::CommonDialog => "Open, Save, Color, Font, and Print dialogs",
+            Self::WolfHttp => "HTTPS/TLS 1.3 REST client with Bearer & Basic auth",
+            Self::WolfHttpRequest => "Structured HTTP request builder (headers, params, body)",
+            Self::WolfFtp => "FTP and Explicit/Implicit FTPS file transfer client",
+            Self::WolfMailMan => "SMTP / SMTPS / STARTTLS email transport",
+            Self::WolfEmail => "RFC 5322 MIME email & attachment builder",
+            Self::WolfJsonObject => "Hierarchical JSON parser, path query & builder",
+            Self::WolfJsonArray => "Ordered JSON array parser & builder",
+            Self::WolfXml => "XML DOM parser, serializer & path query engine",
+            Self::WolfCsv => "RFC-4180 CSV/TSV table parser & writer",
+            Self::WolfStringBuilder => "High-speed mutable UTF-8 string buffer",
+            Self::WolfBinData => "Binary byte buffer with hex/base64 codecs",
+            Self::WolfGlobal => "Global Wolf.* engine UTF-8 & logging settings",
+            Self::WolfCrypt => "AES-128/192/256, SHA-2, HMAC & Base64/Hex engine",
+            Self::WolfJwt => "HS256/HS384/HS512 JWT signer, decoder & verifier",
+            Self::WolfZip => "Pure-Rust PKZIP archive creator & extractor",
+            Self::WolfGzip => "Gzip file, string, and binary compressor",
+        }
+    }
+
+    pub fn is_non_visual(self) -> bool {
+        matches!(
+            self,
+            Self::Timer
+                | Self::Inet
+                | Self::Winsock
+                | Self::CommonDialog
+                | Self::WolfHttp
+                | Self::WolfHttpRequest
+                | Self::WolfFtp
+                | Self::WolfMailMan
+                | Self::WolfEmail
+                | Self::WolfJsonObject
+                | Self::WolfJsonArray
+                | Self::WolfXml
+                | Self::WolfCsv
+                | Self::WolfStringBuilder
+                | Self::WolfBinData
+                | Self::WolfGlobal
+                | Self::WolfCrypt
+                | Self::WolfJwt
+                | Self::WolfZip
+                | Self::WolfGzip
+        )
+    }
+
+    pub fn is_wolf_component(self) -> bool {
+        matches!(
+            self,
+            Self::WolfHttp
+                | Self::WolfHttpRequest
+                | Self::WolfFtp
+                | Self::WolfMailMan
+                | Self::WolfEmail
+                | Self::WolfJsonObject
+                | Self::WolfJsonArray
+                | Self::WolfXml
+                | Self::WolfCsv
+                | Self::WolfStringBuilder
+                | Self::WolfBinData
+                | Self::WolfGlobal
+                | Self::WolfCrypt
+                | Self::WolfJwt
+                | Self::WolfZip
+                | Self::WolfGzip
+        )
+    }
+
+    pub fn from_control_type(control_type: &str) -> Option<Self> {
+        let low = control_type.trim().to_ascii_lowercase();
+        match low.as_str() {
+            "vb.timer" | "timer" => return Some(Self::Timer),
+            "inetctlsobjects.inet" | "inet" => return Some(Self::Inet),
+            "mswinsocklib.winsock" | "winsock" => return Some(Self::Winsock),
+            "mscomdlg.commondialog" | "commondialog" => return Some(Self::CommonDialog),
+            _ => {}
+        }
+        let short = low
+            .strip_prefix("wolf.")
+            .or_else(|| low.strip_prefix("wolfkit."))
+            .or_else(|| low.strip_prefix("wolf"));
+        if let Some(s) = short {
+            return match s {
+                "http" => Some(Self::WolfHttp),
+                "httprequest" => Some(Self::WolfHttpRequest),
+                "ftp" | "ftp2" => Some(Self::WolfFtp),
+                "mailman" | "smtp" => Some(Self::WolfMailMan),
+                "email" => Some(Self::WolfEmail),
+                "jsonobject" | "json" => Some(Self::WolfJsonObject),
+                "jsonarray" => Some(Self::WolfJsonArray),
+                "xml" => Some(Self::WolfXml),
+                "csv" => Some(Self::WolfCsv),
+                "stringbuilder" | "sb" => Some(Self::WolfStringBuilder),
+                "bindata" | "bd" => Some(Self::WolfBinData),
+                "global" => Some(Self::WolfGlobal),
+                "crypt" | "crypt2" => Some(Self::WolfCrypt),
+                "jwt" => Some(Self::WolfJwt),
+                "zip" => Some(Self::WolfZip),
+                "gzip" => Some(Self::WolfGzip),
+                _ => None,
+            };
+        }
+        None
+    }
+
+    pub fn all_wolf_components() -> &'static [Self] {
+        &[
+            Self::WolfHttp,
+            Self::WolfHttpRequest,
+            Self::WolfFtp,
+            Self::WolfMailMan,
+            Self::WolfEmail,
+            Self::WolfJsonObject,
+            Self::WolfJsonArray,
+            Self::WolfXml,
+            Self::WolfCsv,
+            Self::WolfStringBuilder,
+            Self::WolfBinData,
+            Self::WolfGlobal,
+            Self::WolfCrypt,
+            Self::WolfJwt,
+            Self::WolfZip,
+            Self::WolfGzip,
+        ]
     }
 
     pub fn vb_type(self) -> &'static str {
@@ -96,6 +283,22 @@ impl ToolKind {
             Self::Inet => "InetCtlsObjects.Inet",
             Self::Winsock => "MSWinsockLib.Winsock",
             Self::CommonDialog => "MSComDlg.CommonDialog",
+            Self::WolfHttp => "Wolf.Http",
+            Self::WolfHttpRequest => "Wolf.HttpRequest",
+            Self::WolfFtp => "Wolf.Ftp",
+            Self::WolfMailMan => "Wolf.MailMan",
+            Self::WolfEmail => "Wolf.Email",
+            Self::WolfJsonObject => "Wolf.JsonObject",
+            Self::WolfJsonArray => "Wolf.JsonArray",
+            Self::WolfXml => "Wolf.Xml",
+            Self::WolfCsv => "Wolf.Csv",
+            Self::WolfStringBuilder => "Wolf.StringBuilder",
+            Self::WolfBinData => "Wolf.BinData",
+            Self::WolfGlobal => "Wolf.Global",
+            Self::WolfCrypt => "Wolf.Crypt",
+            Self::WolfJwt => "Wolf.Jwt",
+            Self::WolfZip => "Wolf.Zip",
+            Self::WolfGzip => "Wolf.Gzip",
         }
     }
 
@@ -129,6 +332,22 @@ impl ToolKind {
             Self::Inet => "Inet",
             Self::Winsock => "Winsock",
             Self::CommonDialog => "cdl",
+            Self::WolfHttp => "http",
+            Self::WolfHttpRequest => "req",
+            Self::WolfFtp => "ftp",
+            Self::WolfMailMan => "mailman",
+            Self::WolfEmail => "email",
+            Self::WolfJsonObject => "json",
+            Self::WolfJsonArray => "jarr",
+            Self::WolfXml => "xml",
+            Self::WolfCsv => "csv",
+            Self::WolfStringBuilder => "wsb",
+            Self::WolfBinData => "bd",
+            Self::WolfGlobal => "wglobal",
+            Self::WolfCrypt => "crypt",
+            Self::WolfJwt => "jwt",
+            Self::WolfZip => "zip",
+            Self::WolfGzip => "gzip",
         }
     }
 
@@ -159,6 +378,22 @@ impl ToolKind {
             Self::DataControl => Vec2::new(224.0, 28.0),
             Self::WebBrowser => Vec2::new(360.0, 240.0),
             Self::Inet | Self::Winsock | Self::CommonDialog => Vec2::new(32.0, 32.0),
+            Self::WolfHttp
+            | Self::WolfHttpRequest
+            | Self::WolfFtp
+            | Self::WolfMailMan
+            | Self::WolfEmail
+            | Self::WolfJsonObject
+            | Self::WolfJsonArray
+            | Self::WolfXml
+            | Self::WolfCsv
+            | Self::WolfStringBuilder
+            | Self::WolfBinData
+            | Self::WolfGlobal
+            | Self::WolfCrypt
+            | Self::WolfJwt
+            | Self::WolfZip
+            | Self::WolfGzip => Vec2::new(32.0, 32.0),
         }
     }
 }
@@ -440,6 +675,144 @@ pub fn paint_tool_icon(
                 accent,
             );
             painter.circle_stroke(Pos2::new(c.x, c.y + 1.5), 2.8, st);
+        }
+        ToolKind::WolfHttp => {
+            // Globe arc + accent directional arrow
+            let rad = (r.width().min(r.height()) * 0.36).max(3.8);
+            let gc = Pos2::new(c.x - 0.8, c.y);
+            painter.circle_stroke(gc, rad, st);
+            painter.line_segment([Pos2::new(gc.x - rad, gc.y), Pos2::new(gc.x + rad, gc.y)], st);
+            painter.line_segment([Pos2::new(r.left() + 1.5, r.bottom() - 2.0), Pos2::new(r.right() - 1.5, r.top() + 2.0)], acc);
+            painter.line_segment([Pos2::new(r.right() - 5.0, r.top() + 2.0), Pos2::new(r.right() - 1.5, r.top() + 2.0)], acc);
+            painter.line_segment([Pos2::new(r.right() - 1.5, r.top() + 2.0), Pos2::new(r.right() - 1.5, r.top() + 5.5)], acc);
+        }
+        ToolKind::WolfHttpRequest => {
+            let box_r = Rect::from_center_size(c, Vec2::new(r.width() - 3.0, r.height() - 4.0));
+            painter.rect_stroke(box_r, CornerRadius::same(1), st, StrokeKind::Inside);
+            painter.line_segment([Pos2::new(box_r.left() + 2.5, c.y - 2.0), Pos2::new(box_r.right() - 2.5, c.y - 2.0)], acc);
+            painter.line_segment([Pos2::new(box_r.left() + 2.5, c.y + 2.0), Pos2::new(box_r.right() - 4.5, c.y + 2.0)], st);
+        }
+        ToolKind::WolfFtp => {
+            // Up/down transfer arrows + tray base
+            let lx = c.x - 3.0;
+            let rx = c.x + 3.0;
+            painter.line_segment([Pos2::new(lx, r.bottom() - 4.0), Pos2::new(lx, r.top() + 2.0)], acc);
+            painter.line_segment([Pos2::new(lx - 2.3, r.top() + 4.5), Pos2::new(lx, r.top() + 2.0)], acc);
+            painter.line_segment([Pos2::new(lx + 2.3, r.top() + 4.5), Pos2::new(lx, r.top() + 2.0)], acc);
+            painter.line_segment([Pos2::new(rx, r.top() + 2.0), Pos2::new(rx, r.bottom() - 4.0)], st);
+            painter.line_segment([Pos2::new(rx - 2.3, r.bottom() - 6.5), Pos2::new(rx, r.bottom() - 4.0)], st);
+            painter.line_segment([Pos2::new(rx + 2.3, r.bottom() - 6.5), Pos2::new(rx, r.bottom() - 4.0)], st);
+            painter.line_segment([Pos2::new(r.left() + 1.5, r.bottom() - 1.5), Pos2::new(r.right() - 1.5, r.bottom() - 1.5)], st);
+        }
+        ToolKind::WolfMailMan => {
+            // Envelope + outbound accent flap arrow
+            let er = Rect::from_center_size(Pos2::new(c.x - 0.5, c.y + 1.0), Vec2::new(r.width() - 3.0, r.height() * 0.58));
+            painter.rect_stroke(er, CornerRadius::same(1), st, StrokeKind::Inside);
+            painter.line_segment([er.left_top(), Pos2::new(er.center().x, er.center().y + 1.0)], acc);
+            painter.line_segment([Pos2::new(er.center().x, er.center().y + 1.0), er.right_top()], acc);
+            painter.line_segment([Pos2::new(c.x + 1.0, r.top() + 1.5), Pos2::new(r.right() - 1.0, r.top() + 1.5)], acc);
+        }
+        ToolKind::WolfEmail => {
+            let er = Rect::from_center_size(c, Vec2::new(r.width() - 2.0, r.height() * 0.65));
+            painter.rect_stroke(er, CornerRadius::same(1), st, StrokeKind::Inside);
+            painter.line_segment([er.left_top(), er.center()], st);
+            painter.line_segment([er.center(), er.right_top()], st);
+            painter.circle_filled(er.center(), 1.6, accent);
+        }
+        ToolKind::WolfJsonObject => {
+            painter.text(
+                c,
+                egui::Align2::CENTER_CENTER,
+                "{}",
+                egui::FontId::monospace(12.0),
+                accent,
+            );
+        }
+        ToolKind::WolfJsonArray => {
+            painter.text(
+                c,
+                egui::Align2::CENTER_CENTER,
+                "[]",
+                egui::FontId::monospace(12.0),
+                ink,
+            );
+            painter.circle_filled(Pos2::new(c.x, c.y + 0.5), 1.5, accent);
+        }
+        ToolKind::WolfXml => {
+            painter.text(
+                c,
+                egui::Align2::CENTER_CENTER,
+                "<>",
+                egui::FontId::monospace(11.0),
+                accent,
+            );
+        }
+        ToolKind::WolfCsv => {
+            let gr = r.shrink(1.5);
+            painter.rect_stroke(gr, CornerRadius::same(1), st, StrokeKind::Inside);
+            let x1 = gr.left() + gr.width() * 0.35;
+            let x2 = gr.left() + gr.width() * 0.7;
+            painter.line_segment([Pos2::new(x1, gr.top()), Pos2::new(x1, gr.bottom())], st);
+            painter.line_segment([Pos2::new(x2, gr.top()), Pos2::new(x2, gr.bottom())], st);
+            painter.line_segment([Pos2::new(gr.left(), gr.top() + 4.0), Pos2::new(gr.right(), gr.top() + 4.0)], acc);
+        }
+        ToolKind::WolfStringBuilder => {
+            painter.line_segment([Pos2::new(r.left() + 2.0, c.y - 3.5), Pos2::new(r.right() - 5.0, c.y - 3.5)], st);
+            painter.line_segment([Pos2::new(r.left() + 2.0, c.y + 0.5), Pos2::new(r.right() - 2.0, c.y + 0.5)], acc);
+            painter.line_segment([Pos2::new(r.left() + 2.0, c.y + 4.5), Pos2::new(r.right() - 6.0, c.y + 4.5)], st);
+            painter.line_segment([Pos2::new(r.right() - 2.5, c.y - 5.0), Pos2::new(r.right() - 2.5, c.y + 2.5)], acc);
+        }
+        ToolKind::WolfBinData => {
+            painter.text(
+                c,
+                egui::Align2::CENTER_CENTER,
+                "01",
+                egui::FontId::monospace(10.5),
+                ink,
+            );
+            painter.line_segment([Pos2::new(r.left() + 2.0, r.bottom() - 1.5), Pos2::new(r.right() - 2.0, r.bottom() - 1.5)], acc);
+        }
+        ToolKind::WolfGlobal => {
+            let rad = (r.width().min(r.height()) * 0.38).max(4.0);
+            painter.circle_stroke(c, rad, st);
+            painter.circle_stroke(c, rad * 0.45, acc);
+            for ang in [0.0f32, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, 3.0 * std::f32::consts::FRAC_PI_2] {
+                let p0 = Pos2::new(c.x + ang.cos() * rad * 0.78, c.y + ang.sin() * rad * 0.78);
+                let p1 = Pos2::new(c.x + ang.cos() * (rad + 1.8), c.y + ang.sin() * (rad + 1.8));
+                painter.line_segment([p0, p1], st);
+            }
+        }
+        ToolKind::WolfCrypt => {
+            // Padlock body + shackle
+            let body = Rect::from_min_max(Pos2::new(r.left() + 2.5, c.y - 1.0), Pos2::new(r.right() - 2.5, r.bottom() - 1.5));
+            painter.rect_stroke(body, CornerRadius::same(1), st, StrokeKind::Inside);
+            painter.circle_stroke(Pos2::new(c.x, c.y - 2.5), 3.3, acc);
+            painter.circle_filled(body.center(), 1.5, accent);
+        }
+        ToolKind::WolfJwt => {
+            // Key circle + notched blade
+            let kc = Pos2::new(r.left() + 5.0, c.y);
+            painter.circle_stroke(kc, 3.2, acc);
+            painter.line_segment([Pos2::new(kc.x + 3.2, c.y), Pos2::new(r.right() - 1.5, c.y)], st);
+            painter.line_segment([Pos2::new(r.right() - 4.0, c.y), Pos2::new(r.right() - 4.0, c.y + 3.0)], acc);
+            painter.line_segment([Pos2::new(r.right() - 2.0, c.y), Pos2::new(r.right() - 2.0, c.y + 2.5)], st);
+        }
+        ToolKind::WolfZip => {
+            let zr = r.shrink(2.0);
+            painter.rect_stroke(zr, CornerRadius::same(1), st, StrokeKind::Inside);
+            for dy in [-3.5, -1.0, 1.5, 4.0] {
+                let x_off = if (dy as i32) % 2 == 0 { -1.5 } else { 1.5 };
+                painter.line_segment([Pos2::new(c.x + x_off, c.y + dy), Pos2::new(c.x, c.y + dy)], acc);
+            }
+        }
+        ToolKind::WolfGzip => {
+            // Compression chevrons squeezing inward
+            let fr = r.shrink(1.5);
+            painter.rect_stroke(fr, CornerRadius::same(1), st, StrokeKind::Inside);
+            painter.line_segment([Pos2::new(fr.left() + 2.0, c.y - 2.5), Pos2::new(c.x - 1.5, c.y)], acc);
+            painter.line_segment([Pos2::new(fr.left() + 2.0, c.y + 2.5), Pos2::new(c.x - 1.5, c.y)], acc);
+            painter.line_segment([Pos2::new(fr.right() - 2.0, c.y - 2.5), Pos2::new(c.x + 1.5, c.y)], acc);
+            painter.line_segment([Pos2::new(fr.right() - 2.0, c.y + 2.5), Pos2::new(c.x + 1.5, c.y)], acc);
         }
     }
 }

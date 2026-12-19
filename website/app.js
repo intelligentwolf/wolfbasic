@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const DEFAULT_VERSION = "v0.5.0";
+  const DEFAULT_VERSION = "v0.5.1";
 
   // 1. Theme Toggle (Forge Dark / Forge Light)
   const themeBtn = document.getElementById("theme-toggle");
