@@ -5,7 +5,7 @@
 - Official Website: https://wolfbasic.com/
 - Source Repository: https://github.com/intelligentwolf/wolfbasic
 - Discord Community: https://discord.gg/afhaqhJ9kE
-- Latest Release: https://github.com/intelligentwolf/wolfbasic/releases/latest (v0.4.0)
+- Latest Release: https://github.com/intelligentwolf/wolfbasic/releases/latest (v0.5.0)
 - IntelligentWolf AI Business Platform: https://intelligentwolf.com
 - Engineering Portal & Commercial VB6-to-Wolf Basic Migration Service: https://wolf.uk.com
 - Address: IntelligentWolf Ltd, Oak House, Reeds Crescent, Watford WD24 4QP, United Kingdom
@@ -37,20 +37,20 @@
 - **Runtime, UI, Stub, Compiler & Syntax (`wb-runtime`, `wb-ui`, `wb-stub`, `wb-compiler`, `wb-syntax`)**: Dual-licensed `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
 - Standalone binaries built with Wolf Basic carry **no GPL obligations** and can be distributed commercially as closed-source software.
 
-## Prebuilt Downloads & Package Repositories (v0.4.0)
+## Prebuilt Downloads & Package Repositories (v0.5.0)
 
-- Windows Setup Installer (`x86_64`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-windows-x86_64-Setup.exe
-- Windows Portable (`x86_64`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-windows-x86_64.zip
-- macOS Apple Silicon (`arm64` .dmg): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-aarch64.dmg
-- macOS Apple Silicon (`arm64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-aarch64.tar.gz
-- macOS Intel (`x86_64` .dmg): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.4.0-macos-x86_64.dmg
-- macOS Intel (`x86_64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-macos-x86_64.tar.gz
+- Windows Setup Installer (`x86_64`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-windows-x86_64-Setup.exe
+- Windows Portable (`x86_64`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-windows-x86_64.zip
+- macOS Apple Silicon (`arm64` .dmg): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-macos-aarch64.dmg
+- macOS Apple Silicon (`arm64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-macos-aarch64.tar.gz
+- macOS Intel (`x86_64` .dmg): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/WolfBasic-0.5.0-macos-x86_64.dmg
+- macOS Intel (`x86_64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-macos-x86_64.tar.gz
 - Linux Signed Package Repositories (APT, DNF, Zypper, Pacman): https://wolfbasic.com/linux/setup.sh (GPG fingerprint `D8EF1BDF3436E55C68BB90EA23B4CD5A2BF961F4`)
 - Signed Arch AUR makepkg Bundle: https://wolfbasic.com/linux/aur/wolfbasic-bin.tar.gz (detached GPG signature `wolfbasic-bin.tar.gz.sig`)
-- Debian / Ubuntu (`amd64` .deb): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.4.0_amd64.deb
-- Fedora / RHEL (`x86_64` .rpm): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1.x86_64.rpm
-- Arch Linux (`x86_64` .pkg.tar.zst): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-1-x86_64.pkg.tar.zst
-- Linux Portable (`x86_64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.4.0-linux-x86_64.tar.gz
+- Debian / Ubuntu (`amd64` .deb): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic_0.5.0_amd64.deb
+- Fedora / RHEL (`x86_64` .rpm): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-1.x86_64.rpm
+- Arch Linux (`x86_64` .pkg.tar.zst): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-1-x86_64.pkg.tar.zst
+- Linux Portable (`x86_64` .tar.gz): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/wolfbasic-0.5.0-linux-x86_64.tar.gz
 - SHA-256 Checksums, Sigstore cosign Keyless OIDC Bundles (`.cosign.bundle`) & SLSA v1.0 Build Provenance (`gh attestation verify`): https://github.com/intelligentwolf/wolfbasic/releases/latest/download/SHA256SUMS
 
 ## Example Projects in Repository
